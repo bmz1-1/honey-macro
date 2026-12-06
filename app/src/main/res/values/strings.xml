@@ -1,0 +1,11 @@
+<resources>
+    <string name="app_name">Honey Macro</string>
+    <string name="accessibility_service_label">Honey Macro Engine</string>
+    <string name="accessibility_service_description">Executes user-configured Bezier swipe patterns, anti-field drift corrections, and auto-reconnect taps for Honey Macro.</string>
+    <string name="notification_channel_name">Honey Macro Engine</string>
+    <string name="notification_channel_desc">Persistent controls to pause, resume, or stop active AFK macro sessions.</string>
+    <string name="sign_in_subtitle">Sync custom scripts, Revolution profiles, and AFK analytics across sessions.</string>
+    <string name="floating_pill_pause">Pause</string>
+    <string name="floating_pill_resume">Resume</string>
+    <string name="floating_pill_stop">Stop</string>
+</resources>

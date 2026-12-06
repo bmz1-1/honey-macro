@@ -1,0 +1,6 @@
+{
+  "name": "Honey Macro",
+  "description": "Automated gaming macro suite featuring auto quests, token pickup, hive and gear upgrades, anti-ban jitter, anti-field drift, custom scripting, auto-reconnect, and real-time performance analytics.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

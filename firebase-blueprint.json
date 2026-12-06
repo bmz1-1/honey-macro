@@ -1,0 +1,265 @@
+{
+  "entities": {
+    "MacroProfile": {
+      "title": "MacroProfile",
+      "description": "Configuration profile for Honey Macro automation modules, anti-ban jitter, anti-field drift, and auto-reconnect.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Authenticated owner UID."
+        },
+        "name": {
+          "type": "string",
+          "description": "Profile name (1-50 chars)."
+        },
+        "targetField": {
+          "type": "string",
+          "description": "Target farming field name (1-40 chars)."
+        },
+        "gatherPattern": {
+          "type": "string",
+          "description": "Field movement pattern identifier."
+        },
+        "autoQuestsEnabled": {
+          "type": "boolean"
+        },
+        "questGivers": {
+          "type": "string",
+          "description": "Comma-separated enabled quest givers."
+        },
+        "autoTokenPickupEnabled": {
+          "type": "boolean"
+        },
+        "tokenPriority": {
+          "type": "string"
+        },
+        "autoHiveUpgradeEnabled": {
+          "type": "boolean"
+        },
+        "hiveUpgradeStrategy": {
+          "type": "string"
+        },
+        "autoGearUpgradeEnabled": {
+          "type": "boolean"
+        },
+        "gearTargetTier": {
+          "type": "string"
+        },
+        "antiBanEnabled": {
+          "type": "boolean"
+        },
+        "jitterPercent": {
+          "type": "integer",
+          "description": "Gaussian timing jitter percentage (0-40)."
+        },
+        "bezierCurvePaths": {
+          "type": "boolean"
+        },
+        "microBreakMinutes": {
+          "type": "integer",
+          "description": "AFK human micro-break interval in minutes (0-120)."
+        },
+        "antiFieldDriftEnabled": {
+          "type": "boolean"
+        },
+        "driftSensitivity": {
+          "type": "integer",
+          "description": "Drift correction sensitivity (1-100)."
+        },
+        "recalibrateEveryLoops": {
+          "type": "integer",
+          "description": "Loops between anchor recalibrations (1-50)."
+        },
+        "autoReconnectEnabled": {
+          "type": "boolean"
+        },
+        "reconnectCooldownSec": {
+          "type": "integer",
+          "description": "Seconds before attempting reconnect (5-300)."
+        },
+        "active": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "name",
+        "targetField",
+        "gatherPattern",
+        "autoQuestsEnabled",
+        "questGivers",
+        "autoTokenPickupEnabled",
+        "tokenPriority",
+        "autoHiveUpgradeEnabled",
+        "hiveUpgradeStrategy",
+        "autoGearUpgradeEnabled",
+        "gearTargetTier",
+        "antiBanEnabled",
+        "jitterPercent",
+        "bezierCurvePaths",
+        "microBreakMinutes",
+        "antiFieldDriftEnabled",
+        "driftSensitivity",
+        "recalibrateEveryLoops",
+        "autoReconnectEnabled",
+        "reconnectCooldownSec",
+        "active",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MacroScript": {
+      "title": "MacroScript",
+      "description": "User-authored custom AFK macro script with DSL instructions and loop configuration.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string"
+        },
+        "title": {
+          "type": "string"
+        },
+        "description": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string"
+        },
+        "loopCount": {
+          "type": "integer"
+        },
+        "estimatedCycleSec": {
+          "type": "integer"
+        },
+        "scriptBody": {
+          "type": "string"
+        },
+        "antiBanWrapped": {
+          "type": "boolean"
+        },
+        "pinned": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "title",
+        "description",
+        "category",
+        "loopCount",
+        "estimatedCycleSec",
+        "scriptBody",
+        "antiBanWrapped",
+        "pinned",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MacroSession": {
+      "title": "MacroSession",
+      "description": "Recorded AFK automation performance session telemetry.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string"
+        },
+        "profileName": {
+          "type": "string"
+        },
+        "targetField": {
+          "type": "string"
+        },
+        "durationSeconds": {
+          "type": "integer"
+        },
+        "honeyEarned": {
+          "type": "integer"
+        },
+        "honeyPerHour": {
+          "type": "integer"
+        },
+        "tokensCollected": {
+          "type": "integer"
+        },
+        "questsCompleted": {
+          "type": "integer"
+        },
+        "upgradesPerformed": {
+          "type": "integer"
+        },
+        "driftCorrections": {
+          "type": "integer"
+        },
+        "reconnectCount": {
+          "type": "integer"
+        },
+        "antiBanScore": {
+          "type": "integer"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "userId",
+        "profileName",
+        "targetField",
+        "durationSeconds",
+        "honeyEarned",
+        "honeyPerHour",
+        "tokensCollected",
+        "questsCompleted",
+        "upgradesPerformed",
+        "driftCorrections",
+        "reconnectCount",
+        "antiBanScore",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}/profiles/{profileId}": {
+      "schema": {
+        "$ref": "#/entities/MacroProfile"
+      },
+      "description": "Per-user macro automation profiles."
+    },
+    "/users/{userId}/scripts/{scriptId}": {
+      "schema": {
+        "$ref": "#/entities/MacroScript"
+      },
+      "description": "Per-user custom AFK scripts."
+    },
+    "/users/{userId}/sessions/{sessionId}": {
+      "schema": {
+        "$ref": "#/entities/MacroSession"
+      },
+      "description": "Per-user recorded AFK performance analytics sessions."
+    }
+  }
+}

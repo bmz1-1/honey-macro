@@ -1,0 +1,704 @@
+package com.example
+
+import android.app.Activity
+import android.os.Bundle
+import android.view.WindowManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Analytics
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.NavigationRailItemDefaults
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.credentials.CredentialManager
+import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.navigation.NavGraph.Companion.findStartDestination
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.example.auth.authStateFlow
+import com.example.auth.signOutUser
+import com.example.data.AfkPreferencesStore
+import com.example.data.MacroRepository
+import com.example.engine.MacroEngine
+import com.example.model.MacroCatalog
+import com.example.model.MacroProfile
+import com.example.model.MacroStatus
+import com.example.service.HoneyMacroAccessibilityService
+import com.example.ui.MacroViewModel
+import com.example.ui.UiState
+import com.example.ui.components.BronzeAccentButton
+import com.example.ui.components.BronzeOutlinedButton
+import com.example.ui.components.FloatingMacroTabOverlay
+import com.example.ui.screens.AnalyticsScreen
+import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.AutomationScreen
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.ScriptingScreen
+import com.example.ui.theme.BronzeBright
+import com.example.ui.theme.BronzeDark
+import com.example.ui.theme.BronzeOutlineBrush
+import com.example.ui.theme.BronzePrimary
+import com.example.ui.theme.BronzeSubtleBg
+import com.example.ui.theme.CoralAlert
+import com.example.ui.theme.CreamMuted
+import com.example.ui.theme.CreamPrimary
+import com.example.ui.theme.CreamSecondary
+import com.example.ui.theme.CyanDrift
+import com.example.ui.theme.EmeraldSafe
+import com.example.ui.theme.EspressoCard
+import com.example.ui.theme.EspressoDeepest
+import com.example.ui.theme.EspressoElevated
+import com.example.ui.theme.EspressoObsidian
+import com.example.ui.theme.EspressoSurface
+import com.example.ui.theme.HoneyGlow
+import com.example.ui.theme.HoneyGold
+import com.example.ui.theme.HoneyMacroTheme
+import com.google.firebase.Firebase
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.auth
+import com.google.firebase.firestore.FirebaseFirestore
+
+const val ROUTE_HOME = "home"
+const val ROUTE_AUTOMATION = "automation"
+const val ROUTE_SCRIPTING = "scripting"
+const val ROUTE_ANALYTICS = "analytics"
+
+private data class NavTab(
+    val route: String,
+    val label: String,
+    val icon: ImageVector,
+    val testTag: String
+)
+
+private val macroNavTabs = listOf(
+    NavTab(ROUTE_HOME, "Home", Icons.Rounded.Home, "nav_home"),
+    NavTab(ROUTE_AUTOMATION, "Config", Icons.Rounded.Tune, "nav_automation"),
+    NavTab(ROUTE_SCRIPTING, "Scripts", Icons.Rounded.Code, "nav_scripting"),
+    NavTab(ROUTE_ANALYTICS, "Analytics", Icons.Rounded.Analytics, "nav_analytics")
+)
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            HoneyMacroTheme {
+                AppNavigation()
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        MacroEngine.syncAccessibilityStatus(HoneyMacroAccessibilityService.isConnected())
+    }
+}
+
+@Composable
+fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
+    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val user = currentUser
+    if (user == null) {
+        AuthScreen(onAuthSuccess = { })
+    } else {
+        key(user.uid) {
+            HoneyMacroMainShell(currentUserId = user.uid)
+        }
+    }
+}
+
+@Composable
+fun HoneyMacroMainShell(currentUserId: String) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val credentialManager = remember(context) { CredentialManager.create(context) }
+
+    val viewModel: MacroViewModel = viewModel(
+        key = currentUserId,
+        factory = viewModelFactory {
+            initializer {
+                val app = checkNotNull(this[APPLICATION_KEY]) {
+                    "APPLICATION_KEY missing from CreationExtras"
+                }
+                val databaseId = app.getString(R.string.firestore_database_id)
+                val db = FirebaseFirestore.getInstance(databaseId)
+                MacroViewModel(
+                    repository = MacroRepository(db),
+                    preferencesStore = AfkPreferencesStore(app),
+                    currentUserId = currentUserId
+                )
+            }
+        }
+    )
+
+    val profilesState by viewModel.profilesState.collectAsStateWithLifecycle()
+    val scriptsState by viewModel.scriptsState.collectAsStateWithLifecycle()
+    val sessionsState by viewModel.sessionsState.collectAsStateWithLifecycle()
+    val runtimeState by viewModel.runtimeState.collectAsStateWithLifecycle()
+    val afkPreferences by viewModel.afkPreferences.collectAsStateWithLifecycle()
+    val floatingTabState by viewModel.floatingTab.collectAsStateWithLifecycle()
+    val selectedScriptId by viewModel.selectedScriptId.collectAsStateWithLifecycle()
+    val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
+
+    val profiles = (profilesState as? UiState.Success)?.data ?: emptyList()
+    val scripts = (scriptsState as? UiState.Success)?.data ?: emptyList()
+    val sessions = (sessionsState as? UiState.Success)?.data ?: emptyList()
+
+    val activeProfile = profiles.firstOrNull { it.active }
+        ?: profiles.firstOrNull()
+        ?: MacroProfile(userId = currentUserId)
+    val selectedScript = scripts.firstOrNull { it.id == selectedScriptId }
+
+    val navController = rememberNavController()
+    val backStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = backStackEntry?.destination?.route ?: ROUTE_HOME
+
+    val snackbarHostState = remember { SnackbarHostState() }
+    var showNewProfileDialog by remember { mutableStateOf(false) }
+
+    // Keep screen awake during active macro if enabled in QoL settings
+    val keepAwake = afkPreferences.stayAwakeDuringMacro && runtimeState.status != MacroStatus.IDLE
+    DisposableEffect(keepAwake) {
+        val window = (context as? Activity)?.window
+        if (keepAwake) {
+            window?.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        } else {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+        onDispose {
+            window?.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
+    }
+
+    LaunchedEffect(bannerMessage) {
+        val msg = bannerMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(msg)
+        viewModel.clearBanner()
+    }
+
+    val navigateToTab: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) {
+                saveState = true
+            }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(EspressoObsidian)
+    ) {
+        val useRail = maxWidth >= 700.dp
+
+        Scaffold(
+            containerColor = EspressoObsidian,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
+            snackbarHost = {
+                SnackbarHost(hostState = snackbarHostState) { data ->
+                    Snackbar(
+                        snackbarData = data,
+                        containerColor = EspressoElevated,
+                        contentColor = HoneyGlow,
+                        modifier = Modifier
+                            .navigationBarsPadding()
+                            .border(1.dp, BronzeOutlineBrush, RoundedCornerShape(14.dp))
+                    )
+                }
+            },
+            topBar = {
+                HoneyMacroTopBar(
+                    status = runtimeState.status,
+                    activeField = activeProfile.targetField
+                )
+            },
+            bottomBar = {
+                if (!useRail) {
+                    NavigationBar(
+                        containerColor = EspressoSurface,
+                        windowInsets = WindowInsets.navigationBars,
+                        modifier = Modifier.border(
+                            width = 1.dp,
+                            color = BronzeDark.copy(alpha = 0.7f),
+                            shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+                        )
+                    ) {
+                        macroNavTabs.forEach { tab ->
+                            val selected = currentRoute == tab.route
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { navigateToTab(tab.route) },
+                                icon = {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = tab.label
+                                    )
+                                },
+                                label = {
+                                    Text(
+                                        text = tab.label,
+                                        style = MaterialTheme.typography.labelMedium
+                                    )
+                                },
+                                colors = NavigationBarItemDefaults.colors(
+                                    selectedIconColor = HoneyGlow,
+                                    selectedTextColor = HoneyGlow,
+                                    indicatorColor = BronzeSubtleBg,
+                                    unselectedIconColor = CreamMuted,
+                                    unselectedTextColor = CreamMuted
+                                ),
+                                modifier = Modifier.testTag(tab.testTag)
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (useRail) {
+                    NavigationRail(
+                        containerColor = EspressoSurface,
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .border(1.dp, BronzeDark.copy(alpha = 0.7f))
+                    ) {
+                        Spacer(Modifier.height(12.dp))
+                        macroNavTabs.forEach { tab ->
+                            val selected = currentRoute == tab.route
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { navigateToTab(tab.route) },
+                                icon = {
+                                    Icon(
+                                        imageVector = tab.icon,
+                                        contentDescription = tab.label
+                                    )
+                                },
+                                label = { Text(tab.label) },
+                                colors = NavigationRailItemDefaults.colors(
+                                    selectedIconColor = HoneyGlow,
+                                    selectedTextColor = HoneyGlow,
+                                    indicatorColor = BronzeSubtleBg,
+                                    unselectedIconColor = CreamMuted,
+                                    unselectedTextColor = CreamMuted
+                                ),
+                                modifier = Modifier.testTag(tab.testTag)
+                            )
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight(),
+                    contentAlignment = Alignment.TopCenter
+                ) {
+                    val contentModifier = Modifier
+                        .widthIn(max = 760.dp)
+                        .fillMaxSize()
+
+                    if (profilesState is UiState.Loading && profiles.isEmpty()) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            CircularProgressIndicator(color = HoneyGold)
+                        }
+                    } else {
+                        NavHost(
+                            navController = navController,
+                            startDestination = ROUTE_HOME,
+                            modifier = contentModifier
+                        ) {
+                            composable(ROUTE_HOME) {
+                                HomeScreen(
+                                    runtimeState = runtimeState,
+                                    profiles = profiles,
+                                    activeProfile = activeProfile,
+                                    floatingTabState = floatingTabState,
+                                    onStartOrTogglePause = {
+                                        if (runtimeState.status == MacroStatus.IDLE) {
+                                            viewModel.startMacro(context, activeProfile, selectedScript)
+                                        } else {
+                                            viewModel.togglePauseResume(context)
+                                        }
+                                    },
+                                    onStopMacro = { viewModel.stopMacro(context) },
+                                    onJoinBss = {
+                                        viewModel.joinBssAndDockFloatingTab(context, activeProfile, selectedScript)
+                                    },
+                                    onShowFloatingTab = { viewModel.setFloatingTabVisible(true) },
+                                    onSelectProfile = { chosen ->
+                                        viewModel.activateProfile(chosen, profiles)
+                                    },
+                                    onUpdateProfile = { updated ->
+                                        viewModel.saveProfile(updated)
+                                    },
+                                    onCreateQuickProfile = { showNewProfileDialog = true },
+                                    onResetDrift = { MacroEngine.triggerManualDriftReset() },
+                                    onTestReconnect = { MacroEngine.simulateDisconnectAndRecover(context) },
+                                    onNavigateToAutomation = { navigateToTab(ROUTE_AUTOMATION) }
+                                )
+                            }
+                            composable(ROUTE_AUTOMATION) {
+                                AutomationScreen(
+                                    activeProfile = activeProfile,
+                                    canDeleteProfile = profiles.size > 1,
+                                    runtimeState = runtimeState,
+                                    afkPreferences = afkPreferences,
+                                    floatingTabState = floatingTabState,
+                                    onSaveProfile = { viewModel.saveProfile(it) },
+                                    onDeleteProfile = { viewModel.deleteProfile(it) },
+                                    onUpdatePreferences = { viewModel.updatePreferences(it) },
+                                    onSelectFloatingCorner = { viewModel.setFloatingCorner(it) },
+                                    onSignOut = {
+                                        MacroEngine.stop(context, saveSession = false)
+                                        signOutUser(credentialManager, scope)
+                                    }
+                                )
+                            }
+                            composable(ROUTE_SCRIPTING) {
+                                ScriptingScreen(
+                                    scripts = scripts,
+                                    selectedScriptId = selectedScriptId,
+                                    validateScript = viewModel::validateScript,
+                                    onSelectScript = viewModel::selectScript,
+                                    onRunScript = { script ->
+                                        viewModel.selectScript(script)
+                                        viewModel.startMacro(context, activeProfile, script)
+                                        navigateToTab(ROUTE_HOME)
+                                    },
+                                    onSaveScript = viewModel::saveScript,
+                                    onDeleteScript = viewModel::deleteScript
+                                )
+                            }
+                            composable(ROUTE_ANALYTICS) {
+                                AnalyticsScreen(
+                                    runtimeState = runtimeState,
+                                    sessions = sessions,
+                                    onSaveSnapshot = viewModel::logCurrentSnapshotNow
+                                )
+                            }
+                        }
+                    }
+
+                    // Corner-Docked Floating Tab Overlay (Pause / Resume + Settings & Quick Toggles)
+                    if (afkPreferences.floatingTapEnabled) {
+                        FloatingMacroTabOverlay(
+                            tabState = floatingTabState,
+                            runtimeState = runtimeState,
+                            activeProfile = activeProfile,
+                            afkPreferences = afkPreferences,
+                            onTogglePauseResume = {
+                                if (runtimeState.status == MacroStatus.IDLE) {
+                                    viewModel.startMacro(context, activeProfile, selectedScript)
+                                } else {
+                                    viewModel.togglePauseResume(context)
+                                }
+                            },
+                            onStopMacro = { viewModel.stopMacro(context) },
+                            onToggleExpanded = { viewModel.setFloatingTabExpanded(it) },
+                            onSelectCorner = { viewModel.setFloatingCorner(it) },
+                            onUpdateProfile = { viewModel.saveProfile(it) },
+                            onResetDrift = { MacroEngine.triggerManualDriftReset() },
+                            onTestReconnect = { MacroEngine.simulateDisconnectAndRecover(context) },
+                            onToggleOledDimmer = { enabled ->
+                                viewModel.updatePreferences { it.copy(oledNightDimmer = enabled) }
+                            },
+                            onOpenFullSettings = { navigateToTab(ROUTE_AUTOMATION) },
+                            onHideTab = {
+                                viewModel.setFloatingTabExpanded(false)
+                                viewModel.setFloatingTabVisible(false)
+                            }
+                        )
+                    }
+                }
+            }
+        }
+
+        // OLED Night Dimmer QoL Overlay
+        if (afkPreferences.oledNightDimmer) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(EspressoDeepest.copy(alpha = 0.86f))
+                    .clickable {
+                        viewModel.updatePreferences { it.copy(oledNightDimmer = false) }
+                    }
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = EspressoCard.copy(alpha = 0.65f),
+                    border = BorderStroke(1.5.dp, BronzeOutlineBrush)
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.padding(horizontal = 24.dp, vertical = 18.dp)
+                    ) {
+                        Text(
+                            text = "OLED AFK DIMMER ACTIVE",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = BronzeBright
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "${MacroEngine.formatDuration(runtimeState.elapsedSeconds)} • Tap anywhere to brighten",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CreamSecondary
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    if (showNewProfileDialog) {
+        NewProfileDialog(
+            userId = currentUserId,
+            onDismiss = { showNewProfileDialog = false },
+            onCreate = { newProfile ->
+                showNewProfileDialog = false
+                viewModel.saveProfile(newProfile.copy(active = true))
+            }
+        )
+    }
+}
+
+@Composable
+private fun HoneyMacroTopBar(
+    status: MacroStatus,
+    activeField: String
+) {
+    val dotColor = when (status) {
+        MacroStatus.RUNNING -> EmeraldSafe
+        MacroStatus.PAUSED -> HoneyGold
+        MacroStatus.RECALIBRATING -> CyanDrift
+        MacroStatus.MICRO_BREAK -> BronzeBright
+        MacroStatus.RECONNECTING -> CoralAlert
+        MacroStatus.IDLE -> CreamMuted
+    }
+
+    Surface(
+        color = EspressoSurface,
+        border = BorderStroke(1.dp, BronzeDark.copy(alpha = 0.7f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 12.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(BronzeSubtleBg)
+                        .border(1.5.dp, BronzeOutlineBrush, RoundedCornerShape(10.dp))
+                ) {
+                    Text(
+                        text = "HM",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = HoneyGlow
+                    )
+                }
+                Column {
+                    Text(
+                        text = stringResource(R.string.app_name),
+                        style = MaterialTheme.typography.titleLarge,
+                        color = CreamPrimary
+                    )
+                    Text(
+                        text = activeField,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = BronzeBright
+                    )
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(EspressoDeepest)
+                    .border(1.25.dp, BronzePrimary.copy(alpha = 0.8f), RoundedCornerShape(50))
+                    .padding(horizontal = 10.dp, vertical = 5.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+                Text(
+                    text = status.label,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = dotColor
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NewProfileDialog(
+    userId: String,
+    onDismiss: () -> Unit,
+    onCreate: (MacroProfile) -> Unit
+) {
+    var name by remember { mutableStateOf("Stump AFK") }
+    var selectedField by remember { mutableStateOf(MacroCatalog.fields.first()) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = EspressoCard,
+        title = {
+            Text(
+                text = "Create Macro Profile",
+                style = MaterialTheme.typography.titleLarge,
+                color = HoneyGlow
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it.take(50) },
+                    label = { Text("Profile Name") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = HoneyGold,
+                        unfocusedBorderColor = BronzePrimary,
+                        focusedTextColor = CreamPrimary,
+                        unfocusedTextColor = CreamPrimary
+                    ),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text(
+                    text = "Target Field",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = BronzeBright
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    MacroCatalog.fields.take(4).forEach { field ->
+                        BronzeOutlinedButton(
+                            onClick = { selectedField = field },
+                            containerColor = if (selectedField == field) BronzeSubtleBg else EspressoDeepest,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = field,
+                                color = if (selectedField == field) HoneyGlow else CreamSecondary
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            BronzeAccentButton(
+                onClick = {
+                    onCreate(
+                        MacroProfile(
+                            userId = userId,
+                            name = name.ifBlank { "Custom Profile" },
+                            targetField = selectedField,
+                            active = false
+                        )
+                    )
+                },
+                enabled = name.isNotBlank()
+            ) {
+                Text("Create")
+            }
+        },
+        dismissButton = {
+            BronzeOutlinedButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
+}

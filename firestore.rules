@@ -1,0 +1,191 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidMacroProfile(data, userId) {
+      return data.userId == userId &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 50 &&
+             data.targetField is string && data.targetField.size() >= 1 && data.targetField.size() <= 40 &&
+             data.gatherPattern is string && data.gatherPattern.size() >= 1 && data.gatherPattern.size() <= 24 &&
+             data.autoQuestsEnabled is bool &&
+             data.questGivers is string && data.questGivers.size() <= 200 &&
+             data.autoTokenPickupEnabled is bool &&
+             data.tokenPriority is string && data.tokenPriority.size() >= 1 && data.tokenPriority.size() <= 30 &&
+             data.autoHiveUpgradeEnabled is bool &&
+             data.hiveUpgradeStrategy is string && data.hiveUpgradeStrategy.size() >= 1 && data.hiveUpgradeStrategy.size() <= 30 &&
+             data.autoGearUpgradeEnabled is bool &&
+             data.gearTargetTier is string && data.gearTargetTier.size() >= 1 && data.gearTargetTier.size() <= 40 &&
+             data.antiBanEnabled is bool &&
+             data.jitterPercent is int && data.jitterPercent >= 0 && data.jitterPercent <= 40 &&
+             data.bezierCurvePaths is bool &&
+             data.microBreakMinutes is int && data.microBreakMinutes >= 0 && data.microBreakMinutes <= 120 &&
+             data.antiFieldDriftEnabled is bool &&
+             data.driftSensitivity is int && data.driftSensitivity >= 1 && data.driftSensitivity <= 100 &&
+             data.recalibrateEveryLoops is int && data.recalibrateEveryLoops >= 1 && data.recalibrateEveryLoops <= 50 &&
+             data.autoReconnectEnabled is bool &&
+             data.reconnectCooldownSec is int && data.reconnectCooldownSec >= 5 && data.reconnectCooldownSec <= 300 &&
+             data.active is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMacroScript(data, userId) {
+      return data.userId == userId &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 60 &&
+             data.description is string && data.description.size() <= 200 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 24 &&
+             data.loopCount is int && data.loopCount >= 0 && data.loopCount <= 9999 &&
+             data.estimatedCycleSec is int && data.estimatedCycleSec >= 1 && data.estimatedCycleSec <= 3600 &&
+             data.scriptBody is string && data.scriptBody.size() >= 1 && data.scriptBody.size() <= 4000 &&
+             data.antiBanWrapped is bool &&
+             data.pinned is bool &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidMacroSession(data, userId) {
+      return data.userId == userId &&
+             data.profileName is string && data.profileName.size() >= 1 && data.profileName.size() <= 60 &&
+             data.targetField is string && data.targetField.size() >= 1 && data.targetField.size() <= 40 &&
+             data.durationSeconds is int && data.durationSeconds >= 0 && data.durationSeconds <= 604800 &&
+             data.honeyEarned is int && data.honeyEarned >= 0 && data.honeyEarned <= 1000000000000 &&
+             data.honeyPerHour is int && data.honeyPerHour >= 0 && data.honeyPerHour <= 1000000000000 &&
+             data.tokensCollected is int && data.tokensCollected >= 0 && data.tokensCollected <= 10000000 &&
+             data.questsCompleted is int && data.questsCompleted >= 0 && data.questsCompleted <= 10000 &&
+             data.upgradesPerformed is int && data.upgradesPerformed >= 0 && data.upgradesPerformed <= 10000 &&
+             data.driftCorrections is int && data.driftCorrections >= 0 && data.driftCorrections <= 100000 &&
+             data.reconnectCount is int && data.reconnectCount >= 0 && data.reconnectCount <= 1000 &&
+             data.antiBanScore is int && data.antiBanScore >= 0 && data.antiBanScore <= 100 &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    match /users/{userId}/profiles/{profileId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(profileId);
+      allow create: if isOwner(userId) &&
+                       isValidId(profileId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'name', 'targetField', 'gatherPattern',
+                         'autoQuestsEnabled', 'questGivers', 'autoTokenPickupEnabled',
+                         'tokenPriority', 'autoHiveUpgradeEnabled', 'hiveUpgradeStrategy',
+                         'autoGearUpgradeEnabled', 'gearTargetTier', 'antiBanEnabled',
+                         'jitterPercent', 'bezierCurvePaths', 'microBreakMinutes',
+                         'antiFieldDriftEnabled', 'driftSensitivity', 'recalibrateEveryLoops',
+                         'autoReconnectEnabled', 'reconnectCooldownSec', 'active',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'name', 'targetField', 'gatherPattern',
+                         'autoQuestsEnabled', 'questGivers', 'autoTokenPickupEnabled',
+                         'tokenPriority', 'autoHiveUpgradeEnabled', 'hiveUpgradeStrategy',
+                         'autoGearUpgradeEnabled', 'gearTargetTier', 'antiBanEnabled',
+                         'jitterPercent', 'bezierCurvePaths', 'microBreakMinutes',
+                         'antiFieldDriftEnabled', 'driftSensitivity', 'recalibrateEveryLoops',
+                         'autoReconnectEnabled', 'reconnectCooldownSec', 'active',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidMacroProfile(incoming(), userId);
+      allow update: if isOwner(userId) &&
+                       isValidId(profileId) &&
+                       isValidMacroProfile(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'name', 'targetField', 'gatherPattern',
+                         'autoQuestsEnabled', 'questGivers', 'autoTokenPickupEnabled',
+                         'tokenPriority', 'autoHiveUpgradeEnabled', 'hiveUpgradeStrategy',
+                         'autoGearUpgradeEnabled', 'gearTargetTier', 'antiBanEnabled',
+                         'jitterPercent', 'bezierCurvePaths', 'microBreakMinutes',
+                         'antiFieldDriftEnabled', 'driftSensitivity', 'recalibrateEveryLoops',
+                         'autoReconnectEnabled', 'reconnectCooldownSec', 'active',
+                         'updatedAt'
+                       ]);
+      allow delete: if isOwner(userId) && isValidId(profileId);
+    }
+
+    match /users/{userId}/scripts/{scriptId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(scriptId);
+      allow create: if isOwner(userId) &&
+                       isValidId(scriptId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'title', 'description', 'category',
+                         'loopCount', 'estimatedCycleSec', 'scriptBody',
+                         'antiBanWrapped', 'pinned', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'title', 'description', 'category',
+                         'loopCount', 'estimatedCycleSec', 'scriptBody',
+                         'antiBanWrapped', 'pinned', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidMacroScript(incoming(), userId);
+      allow update: if isOwner(userId) &&
+                       isValidId(scriptId) &&
+                       isValidMacroScript(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'title', 'description', 'category',
+                         'loopCount', 'estimatedCycleSec', 'scriptBody',
+                         'antiBanWrapped', 'pinned', 'updatedAt'
+                       ]);
+      allow delete: if isOwner(userId) && isValidId(scriptId);
+    }
+
+    match /users/{userId}/sessions/{sessionId} {
+      allow list: if isOwner(userId);
+      allow get: if isOwner(userId) && isValidId(sessionId);
+      allow create: if isOwner(userId) &&
+                       isValidId(sessionId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'profileName', 'targetField', 'durationSeconds',
+                         'honeyEarned', 'honeyPerHour', 'tokensCollected',
+                         'questsCompleted', 'upgradesPerformed', 'driftCorrections',
+                         'reconnectCount', 'antiBanScore', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'profileName', 'targetField', 'durationSeconds',
+                         'honeyEarned', 'honeyPerHour', 'tokensCollected',
+                         'questsCompleted', 'upgradesPerformed', 'driftCorrections',
+                         'reconnectCount', 'antiBanScore', 'createdAt', 'updatedAt'
+                       ]) &&
+                       isValidMacroSession(incoming(), userId);
+      allow update: if isOwner(userId) &&
+                       isValidId(sessionId) &&
+                       isValidMacroSession(incoming(), userId) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'profileName', 'targetField', 'durationSeconds',
+                         'honeyEarned', 'honeyPerHour', 'tokensCollected',
+                         'questsCompleted', 'upgradesPerformed', 'driftCorrections',
+                         'reconnectCount', 'antiBanScore', 'updatedAt'
+                       ]);
+      allow delete: if isOwner(userId) && isValidId(sessionId);
+    }
+  }
+}
