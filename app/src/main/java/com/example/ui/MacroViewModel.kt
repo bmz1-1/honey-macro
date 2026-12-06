@@ -402,8 +402,9 @@ class MacroViewModel(
                 )
             }
             updatePreferences { decoded.safePrefs }
+            MacroEngine.updateProfileConfig(decoded.profilePatch)
             saveProfile(decoded.profilePatch)
-            _bannerMessage.value = "Imported JSON config backup cleanly!"
+            _bannerMessage.value = "Imported Mid-Early Blue Hive settings!"
         }.onFailure { err ->
             _bannerMessage.value = "Invalid config JSON: ${err.message ?: "Parse error"}"
         }

@@ -29,6 +29,9 @@ service cloud.firestore {
       return data.userId == userId &&
              data.name is string && data.name.size() >= 1 && data.name.size() <= 50 &&
              data.targetField is string && data.targetField.size() >= 1 && data.targetField.size() <= 40 &&
+             (!('fieldRotationEnabled' in data) || data.fieldRotationEnabled is bool) &&
+             (!('rotationFields' in data) || (data.rotationFields is string && data.rotationFields.size() <= 280)) &&
+             (!('rotationMinutesPerField' in data) || (data.rotationMinutesPerField is int && data.rotationMinutesPerField >= 3 && data.rotationMinutesPerField <= 120)) &&
              data.gatherPattern is string && data.gatherPattern.size() >= 1 && data.gatherPattern.size() <= 24 &&
              data.autoQuestsEnabled is bool &&
              data.questGivers is string && data.questGivers.size() <= 200 &&
@@ -99,7 +102,8 @@ service cloud.firestore {
                          'createdAt', 'updatedAt'
                        ]) &&
                        incoming().keys().hasOnly([
-                         'userId', 'name', 'targetField', 'gatherPattern',
+                         'userId', 'name', 'targetField', 'fieldRotationEnabled', 'rotationFields', 'rotationMinutesPerField',
+                         'gatherPattern',
                          'autoQuestsEnabled', 'questGivers', 'autoTokenPickupEnabled',
                          'tokenPriority', 'autoHiveUpgradeEnabled', 'hiveUpgradeStrategy',
                          'autoGearUpgradeEnabled', 'gearTargetTier', 'antiBanEnabled',
@@ -115,7 +119,8 @@ service cloud.firestore {
                        incoming().userId == existing().userId &&
                        incoming().createdAt == existing().createdAt &&
                        incoming().diff(existing()).affectedKeys().hasOnly([
-                         'name', 'targetField', 'gatherPattern',
+                         'name', 'targetField', 'fieldRotationEnabled', 'rotationFields', 'rotationMinutesPerField',
+                         'gatherPattern',
                          'autoQuestsEnabled', 'questGivers', 'autoTokenPickupEnabled',
                          'tokenPriority', 'autoHiveUpgradeEnabled', 'hiveUpgradeStrategy',
                          'autoGearUpgradeEnabled', 'gearTargetTier', 'antiBanEnabled',
