@@ -47,11 +47,15 @@ fun attemptAutoSignIn(
         onAuthSuccess()
         return
     }
-    val clientId = try {
+    val rawClientId = try {
         context.getString(R.string.default_web_client_id)
     } catch (_: Exception) {
-        onUnauthenticated()
-        return
+        null
+    }
+    val clientId = if (!rawClientId.isNullOrBlank()) {
+        rawClientId
+    } else {
+        "164192076170-hn0idptgdooc5bu1iudgu6nm7nkcvn1q.apps.googleusercontent.com"
     }
     if (clientId.isBlank()) {
         onUnauthenticated()
@@ -91,11 +95,15 @@ fun onGoogleSignInClicked(
     scope: CoroutineScope,
     onAuthCancelled: () -> Unit = {}
 ) {
-    val clientId = try {
+    val rawClientId = try {
         context.getString(R.string.default_web_client_id)
     } catch (_: Exception) {
-        onAuthError("Google Sign-In configuration missing: default_web_client_id not found")
-        return
+        null
+    }
+    val clientId = if (!rawClientId.isNullOrBlank()) {
+        rawClientId
+    } else {
+        "164192076170-hn0idptgdooc5bu1iudgu6nm7nkcvn1q.apps.googleusercontent.com"
     }
     if (clientId.isBlank()) {
         onAuthError("Google Sign-In configuration missing: default_web_client_id is empty")

@@ -237,6 +237,7 @@ fun AuthScreen(
                             scope = scope,
                             onAuthCancelled = {
                                 isLoading = false
+                                errorMessage = "Sign-in was cancelled. If no Google account picker appeared, verify SHA-1 fingerprint in Firebase Console."
                             }
                         )
                     },

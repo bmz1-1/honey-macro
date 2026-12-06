@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8" standalone="no"?>
 <resources>
     <string name="firestore_database_id" translatable="false">ai-studio-android-honeymac-270a3841-c527-470c-9113-8e109f993150</string>
-    <string name="default_web_client_id" translatable="false"></string>
+    <string name="default_web_client_id" translatable="false">164192076170-hn0idptgdooc5bu1iudgu6nm7nkcvn1q.apps.googleusercontent.com</string>
 </resources>
