@@ -1,19 +1,26 @@
 package com.example
 
 import android.app.Activity
+import android.content.Context
+import android.media.projection.MediaProjectionManager
 import android.os.Bundle
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -28,12 +35,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -85,6 +95,7 @@ import androidx.navigation.compose.rememberNavController
 import com.example.auth.authStateFlow
 import com.example.auth.signOutUser
 import com.example.data.AfkPreferencesStore
+import com.example.data.CalibrationStore
 import com.example.data.MacroRepository
 import com.example.engine.MacroEngine
 import com.example.model.MacroCatalog
@@ -99,8 +110,10 @@ import com.example.ui.components.FloatingMacroTabOverlay
 import com.example.ui.screens.AnalyticsScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.AutomationScreen
+import com.example.ui.screens.CalibrationScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ScriptingScreen
+import com.example.ui.screens.WorldScreen
 import com.example.ui.theme.BronzeBright
 import com.example.ui.theme.BronzeDark
 import com.example.ui.theme.BronzeOutlineBrush
@@ -126,9 +139,11 @@ import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 
 const val ROUTE_HOME = "home"
+const val ROUTE_WORLD = "world"
 const val ROUTE_AUTOMATION = "automation"
 const val ROUTE_SCRIPTING = "scripting"
 const val ROUTE_ANALYTICS = "analytics"
+const val ROUTE_CALIBRATION = "calibration"
 
 private data class NavTab(
     val route: String,
@@ -139,6 +154,7 @@ private data class NavTab(
 
 private val macroNavTabs = listOf(
     NavTab(ROUTE_HOME, "Home", Icons.Rounded.Home, "nav_home"),
+    NavTab(ROUTE_WORLD, "World", Icons.Rounded.Public, "nav_world"),
     NavTab(ROUTE_AUTOMATION, "Config", Icons.Rounded.Tune, "nav_automation"),
     NavTab(ROUTE_SCRIPTING, "Scripts", Icons.Rounded.Code, "nav_scripting"),
     NavTab(ROUTE_ANALYTICS, "Analytics", Icons.Rounded.Analytics, "nav_analytics")
@@ -192,6 +208,7 @@ fun HoneyMacroMainShell(currentUserId: String) {
                 MacroViewModel(
                     repository = MacroRepository(db),
                     preferencesStore = AfkPreferencesStore(app),
+                    calibrationStore = CalibrationStore(app),
                     currentUserId = currentUserId
                 )
             }
@@ -202,10 +219,33 @@ fun HoneyMacroMainShell(currentUserId: String) {
     val scriptsState by viewModel.scriptsState.collectAsStateWithLifecycle()
     val sessionsState by viewModel.sessionsState.collectAsStateWithLifecycle()
     val runtimeState by viewModel.runtimeState.collectAsStateWithLifecycle()
+    val worldState by viewModel.worldState.collectAsStateWithLifecycle()
+    val visionState by viewModel.visionState.collectAsStateWithLifecycle()
+    val calibration by viewModel.calibration.collectAsStateWithLifecycle()
     val afkPreferences by viewModel.afkPreferences.collectAsStateWithLifecycle()
     val floatingTabState by viewModel.floatingTab.collectAsStateWithLifecycle()
     val selectedScriptId by viewModel.selectedScriptId.collectAsStateWithLifecycle()
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
+
+    val mediaProjectionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        val data = result.data
+        if (result.resultCode == Activity.RESULT_OK && data != null) {
+            viewModel.startVisionProjection(context, result.resultCode, data)
+        } else {
+            viewModel.showBanner("Screen capture permission declined — Vision OCR stays in standby")
+        }
+    }
+
+    val toggleScreenVision: () -> Unit = {
+        if (runtimeState.visionProjectionActive) {
+            viewModel.stopVisionProjection(context)
+        } else {
+            val mgr = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
+        }
+    }
 
     val profiles = (profilesState as? UiState.Success)?.data ?: emptyList()
     val scripts = (scriptsState as? UiState.Success)?.data ?: emptyList()
@@ -278,7 +318,7 @@ fun HoneyMacroMainShell(currentUserId: String) {
             topBar = {
                 HoneyMacroTopBar(
                     status = runtimeState.status,
-                    activeField = activeProfile.targetField
+                    activeField = runtimeState.activeField.ifBlank { activeProfile.targetField }
                 )
             },
             bottomBar = {
@@ -390,6 +430,8 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     profiles = profiles,
                                     activeProfile = activeProfile,
                                     floatingTabState = floatingTabState,
+                                    afkPreferences = afkPreferences,
+                                    bagConvertThresholdPercent = worldState.bagConvertThresholdPercent,
                                     onStartOrTogglePause = {
                                         if (runtimeState.status == MacroStatus.IDLE) {
                                             viewModel.startMacro(context, activeProfile, selectedScript)
@@ -409,9 +451,52 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                         viewModel.saveProfile(updated)
                                     },
                                     onCreateQuickProfile = { showNewProfileDialog = true },
+                                    onTriggerMegaBoost = viewModel::triggerMegaBoostRotation,
                                     onResetDrift = { MacroEngine.triggerManualDriftReset() },
                                     onTestReconnect = { MacroEngine.simulateDisconnectAndRecover(context) },
-                                    onNavigateToAutomation = { navigateToTab(ROUTE_AUTOMATION) }
+                                    onToggleVision = toggleScreenVision,
+                                    onOpenCalibration = { navController.navigate(ROUTE_CALIBRATION) },
+                                    onNavigateToAutomation = { navigateToTab(ROUTE_AUTOMATION) },
+                                    onNavigateToAnalytics = { navigateToTab(ROUTE_ANALYTICS) },
+                                    onClearLogs = viewModel::clearLogs
+                                )
+                            }
+                            composable(ROUTE_WORLD) {
+                                WorldScreen(
+                                    runtimeState = runtimeState,
+                                    worldState = worldState,
+                                    onUpdateWorldSettings = viewModel::updateWorldSettings,
+                                    onForceConvertNow = { viewModel.triggerManualConvert(context) },
+                                    onTriggerMegaBoost = viewModel::triggerMegaBoostRotation,
+                                    onRunMemoryMatch = viewModel::runMemoryMatchNow,
+                                    onToggleHotbarItem = viewModel::toggleHotbarItem,
+                                    onTriggerHotbarItem = viewModel::triggerHotbarItemNow,
+                                    onConfigurePlanter = viewModel::configurePlanter,
+                                    onTogglePlanterAuto = viewModel::togglePlanterAuto,
+                                    onHarvestPlanterNow = viewModel::harvestPlanterNow,
+                                    onToggleDispenserAuto = viewModel::toggleDispenserAutoClaim,
+                                    onClaimDispenserNow = viewModel::claimDispenserNow,
+                                    onToggleBossAutoHunt = viewModel::toggleBossAutoHunt,
+                                    onResetBossTimer = viewModel::resetBossTimer,
+                                    onTriggerWindShrine = viewModel::triggerWindShrineNow,
+                                    onTriggerStickerStack = viewModel::triggerStickerStackNow,
+                                    onTriggerBlender = viewModel::triggerBlenderNow,
+                                    onRunAntChallenge = viewModel::runAntChallengeNow,
+                                    onToggleBeesmasTimer = viewModel::toggleBeesmasTimer,
+                                    onClaimBeesmasNow = viewModel::claimBeesmasNow,
+                                    onRebalanceNectars = viewModel::rebalancePlantersForLowestNectar,
+                                    onOpenCalibration = { navController.navigate(ROUTE_CALIBRATION) }
+                                )
+                            }
+                            composable(ROUTE_CALIBRATION) {
+                                CalibrationScreen(
+                                    calibration = calibration,
+                                    visionState = visionState,
+                                    onUpdateCalibration = viewModel::updateCalibration,
+                                    onApplyPreset = viewModel::applyCalibrationPreset,
+                                    onToggleVisionProjection = toggleScreenVision,
+                                    onTestTarget = viewModel::testCalibrationTarget,
+                                    onNavigateBack = { navController.popBackStack() }
                                 )
                             }
                             composable(ROUTE_AUTOMATION) {
@@ -424,7 +509,10 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     onSaveProfile = { viewModel.saveProfile(it) },
                                     onDeleteProfile = { viewModel.deleteProfile(it) },
                                     onUpdatePreferences = { viewModel.updatePreferences(it) },
+                                    onTestWebhook = viewModel::testDiscordWebhook,
                                     onSelectFloatingCorner = { viewModel.setFloatingCorner(it) },
+                                    onExportConfigJson = { viewModel.exportConfigJson(activeProfile) },
+                                    onImportConfigJson = { json -> viewModel.importConfigJson(json, activeProfile) },
                                     onSignOut = {
                                         MacroEngine.stop(context, saveSession = false)
                                         signOutUser(credentialManager, scope)
@@ -450,7 +538,8 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                 AnalyticsScreen(
                                     runtimeState = runtimeState,
                                     sessions = sessions,
-                                    onSaveSnapshot = viewModel::logCurrentSnapshotNow
+                                    onSaveSnapshot = viewModel::logCurrentSnapshotNow,
+                                    onDeleteSession = viewModel::deleteSession
                                 )
                             }
                         }
@@ -474,8 +563,14 @@ fun HoneyMacroMainShell(currentUserId: String) {
                             onToggleExpanded = { viewModel.setFloatingTabExpanded(it) },
                             onSelectCorner = { viewModel.setFloatingCorner(it) },
                             onUpdateProfile = { viewModel.saveProfile(it) },
+                            onSelectField = { field ->
+                                viewModel.switchTargetFieldQuick(activeProfile, field)
+                            },
+                            onTriggerMegaBoost = viewModel::triggerMegaBoostRotation,
                             onResetDrift = { MacroEngine.triggerManualDriftReset() },
                             onTestReconnect = { MacroEngine.simulateDisconnectAndRecover(context) },
+                            onTriggerConvert = { viewModel.triggerManualConvert(context) },
+                            onOpenCalibration = { navController.navigate(ROUTE_CALIBRATION) },
                             onToggleOledDimmer = { enabled ->
                                 viewModel.updatePreferences { it.copy(oledNightDimmer = enabled) }
                             },
@@ -546,6 +641,8 @@ private fun HoneyMacroTopBar(
 ) {
     val dotColor = when (status) {
         MacroStatus.RUNNING -> EmeraldSafe
+        MacroStatus.WALKING_TO_FIELD -> CyanDrift
+        MacroStatus.CONVERTING -> HoneyGlow
         MacroStatus.PAUSED -> HoneyGold
         MacroStatus.RECALIBRATING -> CyanDrift
         MacroStatus.MICRO_BREAK -> BronzeBright
@@ -623,6 +720,7 @@ private fun HoneyMacroTopBar(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun NewProfileDialog(
     userId: String,
@@ -643,7 +741,10 @@ private fun NewProfileDialog(
             )
         },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it.take(50) },
@@ -658,19 +759,23 @@ private fun NewProfileDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
-                    text = "Target Field",
+                    text = "Target Field (${MacroCatalog.fields.size} Fields)",
                     style = MaterialTheme.typography.labelMedium,
                     color = BronzeBright
                 )
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    MacroCatalog.fields.take(4).forEach { field ->
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    MacroCatalog.fields.forEach { field ->
                         BronzeOutlinedButton(
                             onClick = { selectedField = field },
-                            containerColor = if (selectedField == field) BronzeSubtleBg else EspressoDeepest,
-                            modifier = Modifier.fillMaxWidth()
+                            containerColor = if (selectedField == field) BronzeSubtleBg else EspressoDeepest
                         ) {
                             Text(
                                 text = field,
+                                style = MaterialTheme.typography.labelSmall,
                                 color = if (selectedField == field) HoneyGlow else CreamSecondary
                             )
                         }

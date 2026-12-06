@@ -24,6 +24,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Explore
 import androidx.compose.material.icons.rounded.GridView
 import androidx.compose.material.icons.rounded.Layers
@@ -36,19 +37,28 @@ import androidx.compose.material.icons.rounded.Security
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Visibility
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -56,6 +66,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.engine.MacroEngine
+import com.example.model.AfkPreferences
 import com.example.model.LogCategory
 import com.example.model.MacroProfile
 import com.example.model.MacroRuntimeState
@@ -67,6 +78,7 @@ import com.example.ui.components.BronzeChipButton
 import com.example.ui.components.BronzeOutlinedButton
 import com.example.ui.components.BronzePanelCard
 import com.example.ui.components.BronzePrimaryButton
+import com.example.ui.components.HomePerformanceGraphsCard
 import com.example.ui.components.MonoStatChip
 import com.example.ui.components.StatusPillBadge
 import com.example.ui.theme.BronzeBright
@@ -93,6 +105,8 @@ fun HomeScreen(
     profiles: List<MacroProfile>,
     activeProfile: MacroProfile,
     floatingTabState: FloatingTabState,
+    afkPreferences: AfkPreferences,
+    bagConvertThresholdPercent: Int,
     onStartOrTogglePause: () -> Unit,
     onStopMacro: () -> Unit,
     onJoinBss: () -> Unit,
@@ -100,14 +114,28 @@ fun HomeScreen(
     onSelectProfile: (MacroProfile) -> Unit,
     onUpdateProfile: (MacroProfile) -> Unit,
     onCreateQuickProfile: () -> Unit,
+    onTriggerMegaBoost: () -> Unit,
     onResetDrift: () -> Unit,
     onTestReconnect: () -> Unit,
+    onToggleVision: () -> Unit,
+    onOpenCalibration: () -> Unit,
     onNavigateToAutomation: () -> Unit,
+    onNavigateToAnalytics: () -> Unit,
+    onClearLogs: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    var selectedLogFilter by remember { mutableStateOf("ALL") }
+    val haptics = LocalHapticFeedback.current
+    val triggerHaptic: () -> Unit = {
+        if (afkPreferences.hapticFeedbackEnabled) {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
     val isPausedOrIdle = runtimeState.status == MacroStatus.PAUSED || runtimeState.status == MacroStatus.IDLE
     val statusAccent = when (runtimeState.status) {
         MacroStatus.RUNNING -> EmeraldSafe
+        MacroStatus.WALKING_TO_FIELD -> CyanDrift
+        MacroStatus.CONVERTING -> HoneyGlow
         MacroStatus.PAUSED -> HoneyGold
         MacroStatus.RECALIBRATING -> CyanDrift
         MacroStatus.MICRO_BREAK -> BronzeBright
@@ -173,7 +201,7 @@ fun HomeScreen(
                             color = CreamPrimary
                         )
                         Text(
-                            text = "${activeProfile.targetField} • ${runtimeState.activeScriptTitle}",
+                            text = "${runtimeState.activeField.ifBlank { activeProfile.targetField }} • ${runtimeState.activeScriptTitle}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = BronzeBright,
                             maxLines = 1,
@@ -189,14 +217,20 @@ fun HomeScreen(
                     }
 
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         MonoStatChip(
-                            label = "Honey / Hr",
+                            label = "Honey/Hr",
                             value = MacroEngine.formatCompactNumber(runtimeState.honeyPerHour),
                             accent = HoneyGlow,
                             modifier = Modifier.weight(1f)
+                        )
+                        MonoStatChip(
+                            label = "Bag %",
+                            value = "${runtimeState.bagFillPercent}%",
+                            accent = if (runtimeState.bagFillPercent >= 90) CoralAlert else HoneyGold,
+                            modifier = Modifier.weight(0.85f)
                         )
                         MonoStatChip(
                             label = "Earned",
@@ -208,7 +242,7 @@ fun HomeScreen(
                             label = "Uptime",
                             value = MacroEngine.formatDuration(runtimeState.elapsedSeconds),
                             accent = CyanDrift,
-                            modifier = Modifier.weight(1f)
+                            modifier = Modifier.weight(0.95f)
                         )
                     }
 
@@ -218,7 +252,10 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         BronzeAccentButton(
-                            onClick = onStartOrTogglePause,
+                            onClick = {
+                                triggerHaptic()
+                                onStartOrTogglePause()
+                            },
                             modifier = Modifier
                                 .weight(1.25f)
                                 .testTag("home_start_pause_button")
@@ -239,7 +276,10 @@ fun HomeScreen(
                         }
 
                         BronzeOutlinedButton(
-                            onClick = onStopMacro,
+                            onClick = {
+                                triggerHaptic()
+                                onStopMacro()
+                            },
                             enabled = runtimeState.status != MacroStatus.IDLE,
                             contentColor = CoralAlert,
                             modifier = Modifier.testTag("home_stop_button")
@@ -260,7 +300,10 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         BronzePrimaryButton(
-                            onClick = onJoinBss,
+                            onClick = {
+                                triggerHaptic()
+                                onJoinBss()
+                            },
                             modifier = Modifier
                                 .weight(1f)
                                 .testTag("home_join_bss_button")
@@ -272,7 +315,13 @@ fun HomeScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                             Spacer(Modifier.width(6.dp))
-                            Text("Join BSS & Dock Floating Tab")
+                            Text(
+                                text = if (afkPreferences.vipServerUrl.isNotBlank()) {
+                                    "Join VIP Server & Dock Tab"
+                                } else {
+                                    "Join BSS & Dock Floating Tab"
+                                }
+                            )
                         }
 
                         if (!floatingTabState.visible) {
@@ -289,8 +338,163 @@ fun HomeScreen(
                             }
                         }
                     }
+
+                    // Screen Vision & Calibration Quick Buttons
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        BronzeOutlinedButton(
+                            onClick = onToggleVision,
+                            containerColor = if (runtimeState.visionProjectionActive) BronzeBright.copy(alpha = 0.16f) else EspressoCard,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_toggle_vision_button")
+                        ) {
+                            Icon(
+                                imageVector = if (runtimeState.visionProjectionActive) Icons.Rounded.VisibilityOff else Icons.Rounded.Visibility,
+                                contentDescription = "Toggle Screen Vision OCR",
+                                tint = if (runtimeState.visionProjectionActive) EmeraldSafe else CyanDrift,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = if (runtimeState.visionProjectionActive) "Vision Live" else "Screen Vision",
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                        }
+                        BronzeOutlinedButton(
+                            onClick = onOpenCalibration,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_open_calibration_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CenterFocusStrong,
+                                contentDescription = "Calibrate controls and OCR",
+                                tint = HoneyGlow,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text("Calibrate UI", style = MaterialTheme.typography.labelMedium)
+                        }
+                    }
                 }
             }
+        }
+
+        // 1a. Honey Goal, ETA, Boost & Battery Guard Status Strip
+        item {
+            val goal = afkPreferences.honeyGoalAmount.coerceAtLeast(1L)
+            val progress = (runtimeState.honeyEarned.toFloat() / goal.toFloat()).coerceIn(0f, 1f)
+            BronzePanelCard {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Honey Goal: ${MacroEngine.formatCompactNumber(runtimeState.honeyEarned)} / ${MacroEngine.formatCompactNumber(goal)}",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = HoneyGlow
+                        )
+                        val etaText = when {
+                            runtimeState.honeyEarned >= goal -> "Goal reached!"
+                            runtimeState.estimatedTimeToGoalSec > 0L -> "ETA ${MacroEngine.formatDuration(runtimeState.estimatedTimeToGoalSec)}"
+                            else -> "Start macro for live ETA"
+                        }
+                        val limitText = if (runtimeState.remainingSessionLimitSec > 0L) {
+                            " • Auto-stop ${MacroEngine.formatDuration(runtimeState.remainingSessionLimitSec)}"
+                        } else {
+                            ""
+                        }
+                        Text(
+                            text = "$etaText • Bat ${runtimeState.batteryPercent}% (${String.format("%.1f", runtimeState.batteryTempC)}°C)$limitText",
+                            fontFamily = JetBrainsMonoFamily,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = CyanDrift
+                        )
+                    }
+                    BronzeOutlinedButton(
+                        onClick = {
+                            triggerHaptic()
+                            onTriggerMegaBoost()
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.testTag("home_mega_boost_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Bolt,
+                            contentDescription = "Launch Mega Boost 4x rotation",
+                            tint = HoneyGold,
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = if (runtimeState.boostRotationActive) {
+                                "Boost ${MacroEngine.formatDuration(runtimeState.boostRemainingSeconds)}"
+                            } else {
+                                "4x Boost"
+                            },
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    progress = { progress },
+                    color = if (progress >= 1f) EmeraldSafe else HoneyGold,
+                    trackColor = EspressoDeepest,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(7.dp)
+                        .clip(RoundedCornerShape(50))
+                )
+                if (runtimeState.sproutHoldActive || runtimeState.discordMessagesSent > 0 || runtimeState.stumpSnailActive || runtimeState.rotationRemainingSeconds > 0L) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.horizontalScroll(rememberScrollState())
+                    ) {
+                        if (runtimeState.stumpSnailActive) {
+                            StatusPillBadge(
+                                text = "SNAIL PARK",
+                                accentColor = HoneyGold
+                            )
+                        }
+                        if (runtimeState.rotationRemainingSeconds > 0L) {
+                            StatusPillBadge(
+                                text = "ROTATE ${MacroEngine.formatDuration(runtimeState.rotationRemainingSeconds)}",
+                                accentColor = CyanDrift
+                            )
+                        }
+                        if (runtimeState.sproutHoldActive) {
+                            StatusPillBadge(
+                                text = "SPROUT HOLD: ${runtimeState.rareEventLabel.ifBlank { "ACTIVE" }}",
+                                accentColor = EmeraldSafe
+                            )
+                        }
+                        if (runtimeState.discordMessagesSent > 0) {
+                            StatusPillBadge(
+                                text = "WEBHOOKS: ${runtimeState.discordMessagesSent}",
+                                accentColor = VioletScript
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        // 1b. Multi-Stat Live Farm & Honey Graphs
+        item {
+            HomePerformanceGraphsCard(
+                runtimeState = runtimeState,
+                bagThresholdPercent = bagConvertThresholdPercent,
+                onOpenAnalytics = onNavigateToAnalytics
+            )
         }
 
         // 2. Profile Selector Strip
@@ -518,27 +722,78 @@ fun HomeScreen(
             }
         }
 
-        // 5. Live Execution Feed Header
+        // 5. Live Execution Feed Header + Category Filters
         item {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    text = "LIVE MACRO TELEMETRY LOG",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = BronzeBright
-                )
-                Text(
-                    text = if (runtimeState.accessibilityConnected) "Accessibility Armed" else "In-App Engine",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (runtimeState.accessibilityConnected) EmeraldSafe else CreamMuted
-                )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "LIVE MACRO TELEMETRY LOG",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BronzeBright
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = if (runtimeState.accessibilityConnected) "Accessibility Armed" else "In-App Engine",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (runtimeState.accessibilityConnected) EmeraldSafe else CreamMuted
+                        )
+                        if (runtimeState.logs.isNotEmpty()) {
+                            BronzeOutlinedButton(
+                                onClick = onClearLogs,
+                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                modifier = Modifier.testTag("home_clear_logs_button")
+                            ) {
+                                Text("Clear", style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                ) {
+                    listOf("ALL", "FARM", "VISION", "QUEST", "NET").forEach { filterKey ->
+                        BronzeChipButton(
+                            label = filterKey,
+                            selected = selectedLogFilter == filterKey,
+                            onClick = { selectedLogFilter = filterKey },
+                            testTag = "home_log_filter_${filterKey.lowercase()}"
+                        )
+                    }
+                }
             }
         }
 
-        if (runtimeState.logs.isEmpty()) {
+        val filteredLogs = when (selectedLogFilter) {
+            "FARM" -> runtimeState.logs.filter {
+                it.category == LogCategory.FARM || it.category == LogCategory.TOKEN ||
+                    it.category == LogCategory.HIVE || it.category == LogCategory.BOOST
+            }
+            "VISION" -> runtimeState.logs.filter {
+                it.category == LogCategory.VISION || it.category == LogCategory.DRIFT
+            }
+            "QUEST" -> runtimeState.logs.filter {
+                it.category == LogCategory.QUEST || it.category == LogCategory.GEAR ||
+                    it.category == LogCategory.SCRIPT
+            }
+            "NET" -> runtimeState.logs.filter {
+                it.category == LogCategory.RECONNECT || it.category == LogCategory.WEBHOOK ||
+                    it.category == LogCategory.ANTIBAN
+            }
+            else -> runtimeState.logs
+        }
+
+        if (filteredLogs.isEmpty()) {
             item {
                 BronzePanelCard {
                     Row(
@@ -551,7 +806,11 @@ fun HomeScreen(
                             tint = BronzeBright
                         )
                         Text(
-                            text = "Tap Start Macro or Join BSS to begin live Revolution automation logging.",
+                            text = if (runtimeState.logs.isEmpty()) {
+                                "Tap Start Macro or Join BSS to begin live Revolution automation logging."
+                            } else {
+                                "No $selectedLogFilter telemetry entries yet."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = CreamSecondary
                         )
@@ -559,7 +818,7 @@ fun HomeScreen(
                 }
             }
         } else {
-            items(runtimeState.logs.take(12), key = { it.id }) { entry ->
+            items(filteredLogs.take(16), key = { it.id }) { entry ->
                 val catColor = when (entry.category) {
                     LogCategory.FARM -> HoneyGlow
                     LogCategory.QUEST -> VioletScript
@@ -570,6 +829,9 @@ fun HomeScreen(
                     LogCategory.DRIFT -> CyanDrift
                     LogCategory.RECONNECT -> CoralAlert
                     LogCategory.SCRIPT -> CreamPrimary
+                    LogCategory.VISION -> CyanDrift
+                    LogCategory.BOOST -> HoneyGold
+                    LogCategory.WEBHOOK -> VioletScript
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

@@ -1,0 +1,321 @@
+package com.example.model
+
+data class ScreenPoint(
+    val x: Float,
+    val y: Float
+) {
+    fun clamped(): ScreenPoint = ScreenPoint(x.coerceIn(0.02f, 0.98f), y.coerceIn(0.02f, 0.98f))
+}
+
+data class ScreenRegion(
+    val x: Float,
+    val y: Float,
+    val width: Float,
+    val height: Float
+)
+
+enum class CalibrationPreset(val label: String) {
+    LANDSCAPE_GAMING("Landscape Gaming"),
+    PORTRAIT_MOBILE("Portrait Phone"),
+    TABLET_WIDE("Tablet Wide")
+}
+
+enum class CalibrationTarget(val label: String, val isRegion: Boolean = false) {
+    JOYSTICK("Joystick Center"),
+    DIG("Dig / Tool Tap"),
+    JUMP("Jump Button"),
+    SPRINKLER("Sprinkler Slot"),
+    HOTBAR_START("Hotbar Slot 1"),
+    HOTBAR_END("Hotbar Slot 7"),
+    CONVERT("Hive Convert"),
+    MENU("Roblox Menu"),
+    RESET_CONFIRM("Reset Char"),
+    RECONNECT("Reconnect Tap"),
+    BACKPACK_BAR("Backpack Meter", isRegion = true),
+    HONEY_OCR("Honey Counter OCR", isRegion = true),
+    QUEST_OCR("Quest OCR Box", isRegion = true),
+    RECONNECT_OCR("Reconnect OCR Box", isRegion = true),
+    PLAY_AREA("Play Scan Area", isRegion = true)
+}
+
+data class DeviceCalibration(
+    val preset: CalibrationPreset = CalibrationPreset.LANDSCAPE_GAMING,
+    val joystickCenter: ScreenPoint = ScreenPoint(0.14f, 0.72f),
+    val joystickRadiusFraction: Float = 0.09f,
+    val digButton: ScreenPoint = ScreenPoint(0.87f, 0.74f),
+    val jumpButton: ScreenPoint = ScreenPoint(0.90f, 0.56f),
+    val sprinklerButton: ScreenPoint = ScreenPoint(0.50f, 0.89f),
+    val hotbarStart: ScreenPoint = ScreenPoint(0.28f, 0.90f),
+    val hotbarEnd: ScreenPoint = ScreenPoint(0.72f, 0.90f),
+    val convertButton: ScreenPoint = ScreenPoint(0.50f, 0.16f),
+    val menuButton: ScreenPoint = ScreenPoint(0.05f, 0.06f),
+    val resetConfirmButton: ScreenPoint = ScreenPoint(0.50f, 0.55f),
+    val reconnectButton: ScreenPoint = ScreenPoint(0.50f, 0.58f),
+    val backpackBarRegion: ScreenRegion = ScreenRegion(0.38f, 0.03f, 0.24f, 0.05f),
+    val honeyCounterRegion: ScreenRegion = ScreenRegion(0.24f, 0.008f, 0.22f, 0.045f),
+    val questTrackerRegion: ScreenRegion = ScreenRegion(0.02f, 0.14f, 0.28f, 0.28f),
+    val reconnectDialogRegion: ScreenRegion = ScreenRegion(0.28f, 0.30f, 0.44f, 0.38f),
+    val playAreaRegion: ScreenRegion = ScreenRegion(0.18f, 0.20f, 0.64f, 0.58f)
+) {
+    fun hotbarSlotPoint(slot: Int): ScreenPoint {
+        val clampedSlot = slot.coerceIn(1, 7)
+        val t = (clampedSlot - 1) / 6f
+        return ScreenPoint(
+            x = hotbarStart.x + (hotbarEnd.x - hotbarStart.x) * t,
+            y = hotbarStart.y + (hotbarEnd.y - hotbarStart.y) * t
+        ).clamped()
+    }
+
+    companion object {
+        fun forPreset(preset: CalibrationPreset): DeviceCalibration = when (preset) {
+            CalibrationPreset.LANDSCAPE_GAMING -> DeviceCalibration(preset = preset)
+            CalibrationPreset.PORTRAIT_MOBILE -> DeviceCalibration(
+                preset = preset,
+                joystickCenter = ScreenPoint(0.22f, 0.78f),
+                joystickRadiusFraction = 0.12f,
+                digButton = ScreenPoint(0.82f, 0.78f),
+                jumpButton = ScreenPoint(0.86f, 0.66f),
+                sprinklerButton = ScreenPoint(0.50f, 0.91f),
+                hotbarStart = ScreenPoint(0.14f, 0.91f),
+                hotbarEnd = ScreenPoint(0.86f, 0.91f),
+                convertButton = ScreenPoint(0.50f, 0.14f),
+                menuButton = ScreenPoint(0.08f, 0.05f),
+                resetConfirmButton = ScreenPoint(0.50f, 0.54f),
+                reconnectButton = ScreenPoint(0.50f, 0.56f),
+                backpackBarRegion = ScreenRegion(0.30f, 0.03f, 0.40f, 0.04f),
+                honeyCounterRegion = ScreenRegion(0.16f, 0.01f, 0.36f, 0.045f),
+                questTrackerRegion = ScreenRegion(0.03f, 0.12f, 0.42f, 0.22f),
+                reconnectDialogRegion = ScreenRegion(0.14f, 0.34f, 0.72f, 0.32f),
+                playAreaRegion = ScreenRegion(0.10f, 0.22f, 0.80f, 0.48f)
+            )
+            CalibrationPreset.TABLET_WIDE -> DeviceCalibration(
+                preset = preset,
+                joystickCenter = ScreenPoint(0.11f, 0.75f),
+                joystickRadiusFraction = 0.08f,
+                digButton = ScreenPoint(0.89f, 0.75f),
+                jumpButton = ScreenPoint(0.91f, 0.59f),
+                sprinklerButton = ScreenPoint(0.50f, 0.91f),
+                hotbarStart = ScreenPoint(0.33f, 0.91f),
+                hotbarEnd = ScreenPoint(0.67f, 0.91f),
+                convertButton = ScreenPoint(0.50f, 0.13f),
+                menuButton = ScreenPoint(0.04f, 0.05f),
+                resetConfirmButton = ScreenPoint(0.50f, 0.54f),
+                reconnectButton = ScreenPoint(0.50f, 0.57f),
+                backpackBarRegion = ScreenRegion(0.40f, 0.025f, 0.20f, 0.04f),
+                honeyCounterRegion = ScreenRegion(0.26f, 0.008f, 0.18f, 0.04f),
+                questTrackerRegion = ScreenRegion(0.02f, 0.12f, 0.24f, 0.24f),
+                reconnectDialogRegion = ScreenRegion(0.32f, 0.32f, 0.36f, 0.34f),
+                playAreaRegion = ScreenRegion(0.16f, 0.18f, 0.68f, 0.60f)
+            )
+        }
+    }
+}
+
+data class VisionTelemetryState(
+    val projectionActive: Boolean = false,
+    val backpackFillPercent: Int = 0,
+    val honeyCounterOcrRaw: String = "",
+    val honeyTotalFromOcr: Long? = null,
+    val honeyOcrRateActive: Boolean = false,
+    val disconnectDetected: Boolean = false,
+    val questTextDetected: String = "Awaiting Screen Vision",
+    val questCompleteDetected: Boolean = false,
+    val detectedFieldFromOcr: String? = null,
+    val detectedTokenCount: Int = 0,
+    val nearestTokenNormalized: ScreenPoint? = null,
+    val nearestTokenType: String = "NONE",
+    val opticalDriftVectorX: Float = 0f,
+    val opticalDriftVectorY: Float = 0f,
+    val sproutOrPuffDetected: Boolean = false,
+    val rareEventLabel: String = "",
+    val lastFrameProcessedMs: Long = 0L
+)
+
+data class PlanterSlot(
+    val slotIndex: Int,
+    val planterType: String,
+    val field: String,
+    val nectarType: String,
+    val growthMinutesTotal: Int,
+    val remainingSeconds: Long,
+    val autoHarvestAndReplant: Boolean = true
+) {
+    val progressFraction: Float
+        get() {
+            val total = (growthMinutesTotal * 60L).coerceAtLeast(1L)
+            return (1f - remainingSeconds.toFloat() / total.toFloat()).coerceIn(0f, 1f)
+        }
+}
+
+data class DispenserTimerItem(
+    val id: String,
+    val name: String,
+    val cooldownMinutes: Int,
+    val remainingSeconds: Long,
+    val autoClaimEnabled: Boolean
+)
+
+data class BossTimerItem(
+    val id: String,
+    val name: String,
+    val respawnMinutes: Int,
+    val remainingSeconds: Long,
+    val autoHuntEnabled: Boolean
+)
+
+enum class HotbarTriggerMode(val label: String) {
+    ON_TIMER("Timed Loop"),
+    ON_BAG_THRESHOLD("Bag >= 90%"),
+    ON_BOSS("Boss Active")
+}
+
+data class HotbarItemRule(
+    val slot: Int,
+    val itemName: String,
+    val triggerMode: HotbarTriggerMode,
+    val intervalSeconds: Int,
+    val remainingSeconds: Long,
+    val enabled: Boolean
+)
+
+data class NectarLevelItem(
+    val nectarType: String,
+    val percent: Int,
+    val targetField: String
+)
+
+data class WorldAutomationState(
+    val autoConvertEnabled: Boolean = true,
+    val bagConvertThresholdPercent: Int = 95,
+    val autoSprinklerEnabled: Boolean = true,
+    val sprinklerType: String = "Supreme Saturator",
+    val autoPathingEnabled: Boolean = true,
+    val followQuestOcrField: Boolean = true,
+    val autoItemsEnabled: Boolean = true,
+    val megaBoostEnabled: Boolean = false,
+    val holdOnSproutOrPuff: Boolean = true,
+    val memoryMatchEnabled: Boolean = true,
+    val memoryMatchCooldownRemainingSec: Long = 3600L,
+    val stumpSnailParkMode: Boolean = false,
+    val balloonBlessingCheckEnabled: Boolean = true,
+    val windShrineEnabled: Boolean = false,
+    val windShrineItem: String = "Cloud Vial",
+    val windShrineCooldownRemainingSec: Long = 3600L,
+    val stickerStackEnabled: Boolean = false,
+    val stickerStackCooldownRemainingSec: Long = 3600L,
+    val autoBlenderEnabled: Boolean = false,
+    val blenderRecipe: String = "Enzymes",
+    val blenderCooldownRemainingSec: Long = 1800L,
+    val antChallengeEnabled: Boolean = false,
+    val antChallengeCooldownRemainingSec: Long = 7200L,
+    val beesmasEnabled: Boolean = false,
+    val beesmasTimers: List<DispenserTimerItem> = defaultBeesmasTimers(),
+    val nectarPriorityBalancer: Boolean = true,
+    val nectarLevels: List<NectarLevelItem> = defaultNectarLevels(),
+    val hotbarItems: List<HotbarItemRule> = defaultHotbarItems(),
+    val planters: List<PlanterSlot> = defaultPlanters(),
+    val dispensers: List<DispenserTimerItem> = defaultDispensers(),
+    val bosses: List<BossTimerItem> = defaultBosses()
+) {
+    companion object {
+        val planterTypes = listOf(
+            "Petal Planter",
+            "Hydroponic Planter",
+            "Heat-Treated Planter",
+            "Pesticide Planter",
+            "Candy Planter",
+            "Plastic Planter"
+        )
+
+        val nectarTypes = listOf(
+            "Comforting",
+            "Refreshing",
+            "Satisfying",
+            "Motivating",
+            "Invigorating"
+        )
+
+        val windShrineItems = listOf(
+            "Cloud Vial",
+            "Field Dice",
+            "Purple Potion",
+            "Gold Egg",
+            "Diamond Egg"
+        )
+
+        val blenderRecipes = listOf(
+            "Enzymes",
+            "Oil",
+            "Red Extract",
+            "Blue Extract",
+            "Glue",
+            "Tropical Drink",
+            "Super Smoothie"
+        )
+
+        val sprinklerTypes = listOf(
+            "Supreme Saturator",
+            "Diamond Drencher",
+            "Golden Gushers",
+            "Silver Soakers"
+        )
+
+        fun bestFieldForNectar(nectar: String): String = when (nectar) {
+            "Comforting" -> "Pine Tree Forest"
+            "Refreshing" -> "Blue Flower Field"
+            "Satisfying" -> "Pineapple Patch"
+            "Motivating" -> "Spider Field"
+            "Invigorating" -> "Pepper Patch"
+            else -> "Pine Tree Forest"
+        }
+
+        fun defaultNectarLevels(): List<NectarLevelItem> = listOf(
+            NectarLevelItem("Comforting", 82, "Pine Tree Forest"),
+            NectarLevelItem("Refreshing", 64, "Blue Flower Field"),
+            NectarLevelItem("Satisfying", 48, "Pineapple Patch"),
+            NectarLevelItem("Motivating", 36, "Spider Field"),
+            NectarLevelItem("Invigorating", 71, "Pepper Patch")
+        )
+
+        fun defaultHotbarItems(): List<HotbarItemRule> = listOf(
+            HotbarItemRule(2, "Micro-Converter", HotbarTriggerMode.ON_BAG_THRESHOLD, 120, 0L, true),
+            HotbarItemRule(3, "Gumdrops", HotbarTriggerMode.ON_TIMER, 180, 180L, false),
+            HotbarItemRule(4, "Glitter", HotbarTriggerMode.ON_TIMER, 900, 900L, false),
+            HotbarItemRule(5, "Tropical Drink", HotbarTriggerMode.ON_TIMER, 600, 600L, true),
+            HotbarItemRule(6, "Stinger", HotbarTriggerMode.ON_BOSS, 45, 0L, true),
+            HotbarItemRule(7, "Loaded Dice", HotbarTriggerMode.ON_TIMER, 900, 900L, false)
+        )
+
+        fun defaultPlanters(): List<PlanterSlot> = listOf(
+            PlanterSlot(1, "Hydroponic Planter", "Pine Tree Forest", "Comforting", 240, 5400L, true),
+            PlanterSlot(2, "Petal Planter", "Coconut Field", "Refreshing", 240, 2700L, true),
+            PlanterSlot(3, "Heat-Treated Planter", "Pepper Patch", "Invigorating", 240, 0L, true)
+        )
+
+        fun defaultDispensers(): List<DispenserTimerItem> = listOf(
+            DispenserTimerItem("wealth", "Wealth Clock", 60, 0L, true),
+            DispenserTimerItem("blue_boost", "Blue Field Booster", 45, 920L, true),
+            DispenserTimerItem("red_boost", "Red Field Booster", 45, 1650L, false),
+            DispenserTimerItem("blueberry", "Blueberry Dispenser", 240, 0L, true),
+            DispenserTimerItem("glue", "Glue Dispenser", 1320, 4200L, true),
+            DispenserTimerItem("coconut", "Coconut Dispenser", 240, 3100L, false)
+        )
+
+        fun defaultBosses(): List<BossTimerItem> = listOf(
+            BossTimerItem("mondo", "Mondo Chick", 60, 1200L, true),
+            BossTimerItem("king_beetle", "King Beetle", 1440, 0L, true),
+            BossTimerItem("tunnel_bear", "Tunnel Bear", 2880, 18400L, true),
+            BossTimerItem("coco_crab", "Coconut Crab", 2160, 43200L, false),
+            BossTimerItem("vicious", "Vicious Bee (Night Watch)", 18, 420L, true)
+        )
+
+        fun defaultBeesmasTimers(): List<DispenserTimerItem> = listOf(
+            DispenserTimerItem("stockings", "Beesmas Stockings", 60, 0L, true),
+            DispenserTimerItem("honey_wreath", "Honey Wreath", 30, 0L, true),
+            DispenserTimerItem("samovar", "Gingerbread Samovar", 360, 5400L, true),
+            DispenserTimerItem("beesmas_feast", "Beesmas Feast", 90, 1200L, true),
+            DispenserTimerItem("lid_art", "Onett's Lid Art", 480, 7200L, false),
+            DispenserTimerItem("snow_machine", "Snow Machine", 120, 0L, false)
+        )
+    }
+}

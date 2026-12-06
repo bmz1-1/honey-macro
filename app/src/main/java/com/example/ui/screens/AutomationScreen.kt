@@ -25,9 +25,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -45,8 +48,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.model.AfkPreferences
@@ -75,6 +80,8 @@ import com.example.ui.theme.EspressoDeepest
 import com.example.ui.theme.HoneyGlow
 import com.example.ui.theme.HoneyGold
 import com.example.ui.theme.JetBrainsMonoFamily
+import java.util.Locale
+import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -88,12 +95,19 @@ fun AutomationScreen(
     onSaveProfile: (MacroProfile) -> Unit,
     onDeleteProfile: (String) -> Unit,
     onUpdatePreferences: ((AfkPreferences) -> AfkPreferences) -> Unit,
+    onTestWebhook: (String) -> Unit,
     onSelectFloatingCorner: (FloatingCorner) -> Unit,
+    onExportConfigJson: () -> String,
+    onImportConfigJson: (String) -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     var draft by remember(activeProfile.id, activeProfile.updatedAt) { mutableStateOf(activeProfile) }
+    var backupStatusText by remember { mutableStateOf<String?>(null) }
+    var vipUrlDraft by remember(afkPreferences.vipServerUrl) { mutableStateOf(afkPreferences.vipServerUrl) }
+    var webhookUrlDraft by remember(afkPreferences.discordWebhookUrl) { mutableStateOf(afkPreferences.discordWebhookUrl) }
 
     LaunchedEffect(activeProfile) {
         draft = activeProfile
@@ -226,6 +240,84 @@ fun AutomationScreen(
                         )
                     }
                 }
+
+                Spacer(Modifier.height(12.dp))
+                SettingSwitchRow(
+                    title = "Multi-Field Rotation",
+                    subtitle = "Automatically cycles across selected BSS fields on a timer",
+                    checked = draft.fieldRotationEnabled,
+                    onCheckedChange = { draft = draft.copy(fieldRotationEnabled = it) }
+                )
+                if (draft.fieldRotationEnabled) {
+                    val rotationSet = remember(draft.rotationFields) {
+                        draft.rotationFields.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                    }
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(bottom = 10.dp)
+                    ) {
+                        MacroCatalog.fields.forEach { field ->
+                            val selected = field in rotationSet
+                            BronzeChipButton(
+                                label = field,
+                                selected = selected,
+                                onClick = {
+                                    val next = if (selected) {
+                                        (rotationSet - field).ifEmpty { setOf(field) }
+                                    } else {
+                                        rotationSet + field
+                                    }
+                                    draft = draft.copy(rotationFields = next.joinToString(","))
+                                }
+                            )
+                        }
+                    }
+                    BronzeSliderRow(
+                        label = "Rotation Interval",
+                        valueText = "${draft.rotationMinutesPerField}m / field",
+                        value = draft.rotationMinutesPerField.toFloat().coerceIn(3f, 60f),
+                        range = 3f..60f,
+                        onValueChange = { draft = draft.copy(rotationMinutesPerField = it.roundToLong()) }
+                    )
+                    SettingSwitchRow(
+                        title = "Reset to Hive Between Rotations",
+                        subtitle = "Returns to hive before walking to the next rotation field",
+                        checked = afkPreferences.fieldCycleResetToHive,
+                        onCheckedChange = { enabled ->
+                            onUpdatePreferences { it.copy(fieldCycleResetToHive = enabled) }
+                        }
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+                SettingSwitchRow(
+                    title = "Camera Align on Hive Reset",
+                    subtitle = "Normalizes overhead camera angle and zoom after resetting",
+                    checked = afkPreferences.cameraAlignOnReset,
+                    onCheckedChange = { enabled ->
+                        onUpdatePreferences { it.copy(cameraAlignOnReset = enabled) }
+                    }
+                )
+                BronzeSliderRow(
+                    label = "Zoom-Out Pinches",
+                    valueText = "${afkPreferences.cameraZoomPinches}x",
+                    value = afkPreferences.cameraZoomPinches.toFloat().coerceIn(0f, 4f),
+                    range = 0f..4f,
+                    onValueChange = { pinches ->
+                        onUpdatePreferences { it.copy(cameraZoomPinches = pinches.roundToInt().coerceIn(0, 4)) }
+                    }
+                )
+                BronzeSliderRow(
+                    label = "Walk Speed Multiplier",
+                    valueText = "${String.format(Locale.US, "%.2f", afkPreferences.walkSpeedMultiplier)}x",
+                    value = afkPreferences.walkSpeedMultiplier.coerceIn(0.75f, 1.40f),
+                    range = 0.75f..1.40f,
+                    onValueChange = { mult ->
+                        val snapped = (mult * 20f).roundToInt() / 20f
+                        onUpdatePreferences { it.copy(walkSpeedMultiplier = snapped.coerceIn(0.75f, 1.40f)) }
+                    }
+                )
             }
         }
 
@@ -435,6 +527,29 @@ fun AutomationScreen(
                 )
 
                 Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = vipUrlDraft,
+                    onValueChange = {
+                        vipUrlDraft = it.take(260)
+                        onUpdatePreferences { prefs -> prefs.copy(vipServerUrl = vipUrlDraft) }
+                    },
+                    label = { Text("VIP Private Server Link (Optional)") },
+                    placeholder = { Text("https://www.roblox.com/games/1537690962?privateServerLinkCode=...") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = HoneyGold,
+                        unfocusedBorderColor = BronzePrimary,
+                        focusedLabelColor = HoneyGlow,
+                        unfocusedLabelColor = CreamSecondary,
+                        focusedTextColor = CreamPrimary,
+                        unfocusedTextColor = CreamPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("automation_vip_server_input")
+                )
+
+                Spacer(Modifier.height(10.dp))
                 Text(
                     text = "Floating Tab Corner Dock",
                     style = MaterialTheme.typography.titleSmall,
@@ -473,6 +588,22 @@ fun AutomationScreen(
                     }
                 )
                 SettingSwitchRow(
+                    title = "Haptic Touch Feedback",
+                    subtitle = "Vibrate subtly on floating tab & start/stop triggers",
+                    checked = afkPreferences.hapticFeedbackEnabled,
+                    onCheckedChange = { enabled ->
+                        onUpdatePreferences { it.copy(hapticFeedbackEnabled = enabled) }
+                    }
+                )
+                SettingSwitchRow(
+                    title = "Audio Chime Alerts",
+                    subtitle = "Play soft tones on goal reached, rare spawns, drops & field rotation",
+                    checked = afkPreferences.audioAlertsEnabled,
+                    onCheckedChange = { enabled ->
+                        onUpdatePreferences { it.copy(audioAlertsEnabled = enabled) }
+                    }
+                )
+                SettingSwitchRow(
                     title = "Thermal Guard",
                     subtitle = "Monitors battery temp (${String.format("%.1f", runtimeState.batteryTempC)}°C / ${afkPreferences.maxTempCelsius.toInt()}°C limit)",
                     checked = afkPreferences.thermalGuardEnabled,
@@ -480,6 +611,25 @@ fun AutomationScreen(
                         onUpdatePreferences { it.copy(thermalGuardEnabled = enabled) }
                     }
                 )
+                SettingSwitchRow(
+                    title = "Low-Battery Auto-Stop & Vision Throttle",
+                    subtitle = "Throttles OCR <=30% and cleanly stops unplugged at ${afkPreferences.minBatteryPercent}%",
+                    checked = afkPreferences.lowBatteryGuardEnabled,
+                    onCheckedChange = { enabled ->
+                        onUpdatePreferences { it.copy(lowBatteryGuardEnabled = enabled) }
+                    }
+                )
+                if (afkPreferences.lowBatteryGuardEnabled) {
+                    BronzeSliderRow(
+                        label = "Min Battery Cutoff",
+                        valueText = "${afkPreferences.minBatteryPercent}%",
+                        value = afkPreferences.minBatteryPercent.toFloat(),
+                        range = 5f..40f,
+                        onValueChange = { valPct ->
+                            onUpdatePreferences { it.copy(minBatteryPercent = valPct.roundToInt()) }
+                        }
+                    )
+                }
                 SettingSwitchRow(
                     title = "Keep Screen Awake During Macro",
                     subtitle = "Prevents sleep lock while farming",
@@ -496,6 +646,218 @@ fun AutomationScreen(
                         onUpdatePreferences { it.copy(autoSaveSessionOnStop = enabled) }
                     }
                 )
+
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "Honey Goal Milestone",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = CreamPrimary
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    MacroCatalog.honeyGoalPresets.forEach { (amount, label) ->
+                        BronzeChipButton(
+                            label = label,
+                            selected = afkPreferences.honeyGoalAmount == amount,
+                            onClick = { onUpdatePreferences { it.copy(honeyGoalAmount = amount) } },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    text = "Max AFK Schedule Timer",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = CreamPrimary
+                )
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    MacroCatalog.sessionLimitOptions.forEach { (mins, label) ->
+                        BronzeChipButton(
+                            label = label,
+                            selected = afkPreferences.maxSessionMinutes == mins,
+                            onClick = { onUpdatePreferences { it.copy(maxSessionMinutes = mins) } },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+                SettingSwitchRow(
+                    title = "Time-of-Day AFK Schedule",
+                    subtitle = "Auto-stops macro when local clock reaches Stop Hour",
+                    checked = afkPreferences.scheduleEnabled,
+                    onCheckedChange = { enabled ->
+                        onUpdatePreferences { it.copy(scheduleEnabled = enabled) }
+                    }
+                )
+                if (afkPreferences.scheduleEnabled) {
+                    Spacer(Modifier.height(6.dp))
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Start Hour: ${String.format(Locale.US, "%02d:00", afkPreferences.scheduleStartHour)}",
+                                fontFamily = JetBrainsMonoFamily,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = HoneyGlow
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                BronzeOutlinedButton(
+                                    onClick = {
+                                        onUpdatePreferences {
+                                            it.copy(scheduleStartHour = (it.scheduleStartHour + 23) % 24)
+                                        }
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("automation_schedule_start_minus")
+                                ) {
+                                    Text("-1h", style = MaterialTheme.typography.labelSmall)
+                                }
+                                BronzeOutlinedButton(
+                                    onClick = {
+                                        onUpdatePreferences {
+                                            it.copy(scheduleStartHour = (it.scheduleStartHour + 1) % 24)
+                                        }
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("automation_schedule_start_plus")
+                                ) {
+                                    Text("+1h", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Stop Hour: ${String.format(Locale.US, "%02d:00", afkPreferences.scheduleStopHour)}",
+                                fontFamily = JetBrainsMonoFamily,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = CyanDrift
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                BronzeOutlinedButton(
+                                    onClick = {
+                                        onUpdatePreferences {
+                                            it.copy(scheduleStopHour = (it.scheduleStopHour + 23) % 24)
+                                        }
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("automation_schedule_stop_minus")
+                                ) {
+                                    Text("-1h", style = MaterialTheme.typography.labelSmall)
+                                }
+                                BronzeOutlinedButton(
+                                    onClick = {
+                                        onUpdatePreferences {
+                                            it.copy(scheduleStopHour = (it.scheduleStopHour + 1) % 24)
+                                        }
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("automation_schedule_stop_plus")
+                                ) {
+                                    Text("+1h", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 5b. Discord Webhook Alerts & Hourly Telemetry
+        item {
+            BronzePanelCard {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "DISCORD WEBHOOK REPORTS & ALERTS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BronzeBright
+                    )
+                    if (runtimeState.discordMessagesSent > 0) {
+                        StatusPillBadge(
+                            text = "SENT ${runtimeState.discordMessagesSent}",
+                            accentColor = EmeraldSafe
+                        )
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = webhookUrlDraft,
+                    onValueChange = {
+                        webhookUrlDraft = it.take(320)
+                        onUpdatePreferences { prefs -> prefs.copy(discordWebhookUrl = webhookUrlDraft) }
+                    },
+                    label = { Text("Discord Webhook URL") },
+                    placeholder = { Text("https://discord.com/api/webhooks/...") },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = HoneyGold,
+                        unfocusedBorderColor = BronzePrimary,
+                        focusedLabelColor = HoneyGlow,
+                        unfocusedLabelColor = CreamSecondary,
+                        focusedTextColor = CreamPrimary,
+                        unfocusedTextColor = CreamPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("automation_discord_webhook_input")
+                )
+                Spacer(Modifier.height(6.dp))
+                SettingSwitchRow(
+                    title = "Hourly Honey Report Embed",
+                    subtitle = "Sends honey/hr, tokens, bag conversions & temp every 60m",
+                    checked = afkPreferences.discordHourlyReportEnabled,
+                    onCheckedChange = { enabled ->
+                        onUpdatePreferences { it.copy(discordHourlyReportEnabled = enabled) }
+                    }
+                )
+                SettingSwitchRow(
+                    title = "Instant Event & Disconnect Alerts",
+                    subtitle = "Alerts on disconnects, bosses, sprouts, goals & battery guard",
+                    checked = afkPreferences.discordAlertsEnabled,
+                    onCheckedChange = { enabled ->
+                        onUpdatePreferences { it.copy(discordAlertsEnabled = enabled) }
+                    }
+                )
+                Spacer(Modifier.height(8.dp))
+                BronzeOutlinedButton(
+                    onClick = { onTestWebhook(webhookUrlDraft) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("automation_test_webhook_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Send,
+                        contentDescription = "Send test Discord webhook",
+                        tint = HoneyGlow,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Send Test Webhook Ping")
+                }
 
                 Spacer(Modifier.height(10.dp))
                 Row(
@@ -570,6 +932,79 @@ fun AutomationScreen(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text("Sign Out")
+                }
+            }
+        }
+
+        // 6. JSON Config Backup & Restore
+        item {
+            BronzePanelCard {
+                Text(
+                    text = "JSON CONFIG BACKUP & RESTORE",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BronzeBright
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Share or back up calibration, profile & world settings cleanly. Webhook & VIP links are excluded for privacy.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CreamSecondary
+                )
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    BronzeOutlinedButton(
+                        onClick = {
+                            val json = onExportConfigJson()
+                            clipboardManager.setText(AnnotatedString(json))
+                            backupStatusText = "Copied JSON backup (${json.length} chars) to clipboard"
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("automation_export_json_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = "Copy config JSON",
+                            tint = HoneyGlow,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text("Copy JSON", style = MaterialTheme.typography.labelMedium)
+                    }
+                    BronzePrimaryButton(
+                        onClick = {
+                            val raw = clipboardManager.getText()?.text.orEmpty()
+                            if (raw.isBlank()) {
+                                backupStatusText = "Clipboard is empty — copy a config JSON first"
+                            } else {
+                                onImportConfigJson(raw)
+                                backupStatusText = "Processed JSON import from clipboard"
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("automation_import_json_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentPaste,
+                            contentDescription = "Paste and import config JSON",
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(Modifier.width(5.dp))
+                        Text("Paste & Import", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                backupStatusText?.let { status ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = status,
+                        fontFamily = JetBrainsMonoFamily,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CyanDrift
+                    )
                 }
             }
         }

@@ -2,21 +2,31 @@ package com.example.ui
 
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.view.Gravity
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AfkPreferencesStore
+import com.example.data.CalibrationStore
 import com.example.data.MacroRepository
+import com.example.data.WorldPersistedSettings
+import com.example.engine.ConfigBackupCodec
 import com.example.engine.MacroEngine
 import com.example.engine.MacroScriptParser
+import com.example.engine.ScreenVisionEngine
 import com.example.engine.ScriptParseResult
 import com.example.model.AfkPreferences
+import com.example.model.CalibrationPreset
+import com.example.model.CalibrationTarget
+import com.example.model.DeviceCalibration
 import com.example.model.MacroProfile
 import com.example.model.MacroRuntimeState
 import com.example.model.MacroScript
 import com.example.model.MacroSession
+import com.example.model.MacroStatus
+import com.example.model.VisionTelemetryState
+import com.example.model.WorldAutomationState
 import com.example.service.HoneyMacroAccessibilityService
+import com.example.service.HoneyVisionProjectionService
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,10 +62,20 @@ data class FloatingTabState(
 class MacroViewModel(
     private val repository: MacroRepository,
     private val preferencesStore: AfkPreferencesStore,
+    private val calibrationStore: CalibrationStore,
     private val currentUserId: String
 ) : ViewModel() {
 
     val runtimeState: StateFlow<MacroRuntimeState> = MacroEngine.state
+    val worldState: StateFlow<WorldAutomationState> = MacroEngine.worldState
+    val visionState: StateFlow<VisionTelemetryState> = ScreenVisionEngine.visionState
+
+    val calibration: StateFlow<DeviceCalibration> = calibrationStore.calibration
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = DeviceCalibration()
+        )
 
     val profilesState: StateFlow<UiState<List<MacroProfile>>> = repository.observeProfiles(currentUserId)
         .map<List<MacroProfile>, UiState<List<MacroProfile>>> { list ->
@@ -131,6 +151,21 @@ class MacroViewModel(
         viewModelScope.launch {
             repository.seedStarterDataIfEmpty(currentUserId)
         }
+        viewModelScope.launch {
+            calibrationStore.calibration.collect { cal ->
+                MacroEngine.updateCalibration(cal)
+            }
+        }
+        viewModelScope.launch {
+            calibrationStore.worldSettings.collect { settings ->
+                MacroEngine.applyPersistedWorldSettings(settings)
+            }
+        }
+        viewModelScope.launch {
+            preferencesStore.preferences.collect { prefs ->
+                MacroEngine.applyAfkPreferences(prefs)
+            }
+        }
     }
 
     fun clearBanner() {
@@ -160,12 +195,287 @@ class MacroViewModel(
         MacroEngine.stop(context, saveSession = afkPreferences.value.autoSaveSessionOnStop)
     }
 
+    fun triggerManualConvert(context: Context) {
+        MacroEngine.triggerManualConvert(context)
+    }
+
+    fun startVisionProjection(context: Context, resultCode: Int, data: Intent) {
+        HoneyVisionProjectionService.start(context, resultCode, data)
+        _bannerMessage.value = "Screen Vision OCR & Backpack Meter enabled"
+    }
+
+    fun stopVisionProjection(context: Context) {
+        HoneyVisionProjectionService.stop(context)
+        _bannerMessage.value = "Screen Vision stopped"
+    }
+
+    fun updateCalibration(updated: DeviceCalibration) {
+        viewModelScope.launch {
+            calibrationStore.saveCalibration(updated)
+            MacroEngine.updateCalibration(updated)
+        }
+    }
+
+    fun applyCalibrationPreset(preset: CalibrationPreset) {
+        val next = DeviceCalibration.forPreset(preset)
+        updateCalibration(next)
+        _bannerMessage.value = "Applied '${preset.label}' coordinates"
+    }
+
+    fun updateWorldSettings(transform: (WorldAutomationState) -> WorldAutomationState) {
+        MacroEngine.updateWorldState(transform)
+        val current = MacroEngine.worldState.value
+        viewModelScope.launch {
+            calibrationStore.saveWorldSettings(
+                WorldPersistedSettings(
+                    autoConvertEnabled = current.autoConvertEnabled,
+                    bagConvertThresholdPercent = current.bagConvertThresholdPercent,
+                    autoSprinklerEnabled = current.autoSprinklerEnabled,
+                    sprinklerType = current.sprinklerType,
+                    autoPathingEnabled = current.autoPathingEnabled,
+                    followQuestOcrField = current.followQuestOcrField,
+                    autoItemsEnabled = current.autoItemsEnabled,
+                    megaBoostEnabled = current.megaBoostEnabled,
+                    holdOnSproutOrPuff = current.holdOnSproutOrPuff,
+                    memoryMatchEnabled = current.memoryMatchEnabled,
+                    stumpSnailParkMode = current.stumpSnailParkMode,
+                    balloonBlessingCheckEnabled = current.balloonBlessingCheckEnabled,
+                    windShrineEnabled = current.windShrineEnabled,
+                    windShrineItem = current.windShrineItem,
+                    stickerStackEnabled = current.stickerStackEnabled,
+                    autoBlenderEnabled = current.autoBlenderEnabled,
+                    blenderRecipe = current.blenderRecipe,
+                    antChallengeEnabled = current.antChallengeEnabled,
+                    beesmasEnabled = current.beesmasEnabled,
+                    nectarPriorityBalancer = current.nectarPriorityBalancer
+                )
+            )
+        }
+    }
+
+    fun triggerMegaBoostRotation() {
+        MacroEngine.triggerMegaBoostRotation()
+        _bannerMessage.value = "Mega Boost 4x Rotation activated!"
+    }
+
+    fun runMemoryMatchNow() {
+        MacroEngine.runMemoryMatchNow()
+        _bannerMessage.value = "Memory Match Auto-Solver queued!"
+    }
+
+    fun triggerWindShrineNow() {
+        MacroEngine.triggerWindShrineNow()
+        _bannerMessage.value = "Wind Shrine donation queued!"
+    }
+
+    fun triggerStickerStackNow() {
+        MacroEngine.triggerStickerStackNow()
+        _bannerMessage.value = "Sticker Stacker run queued!"
+    }
+
+    fun triggerBlenderNow() {
+        MacroEngine.triggerBlenderNow()
+        _bannerMessage.value = "Auto-Blender craft run queued!"
+    }
+
+    fun runAntChallengeNow() {
+        MacroEngine.runAntChallengeNow()
+        _bannerMessage.value = "Ant Challenge arena pass queued!"
+    }
+
+    fun toggleBeesmasTimer(id: String, enabled: Boolean) {
+        MacroEngine.toggleBeesmasTimer(id, enabled)
+    }
+
+    fun claimBeesmasNow(id: String) {
+        MacroEngine.claimBeesmasNow(id)
+        _bannerMessage.value = "Beesmas claim queued!"
+    }
+
+    fun rebalancePlantersForLowestNectar() {
+        MacroEngine.rebalancePlantersForLowestNectar()
+        _bannerMessage.value = "Planters assigned to your 3 lowest nectars!"
+    }
+
+    fun clearLogs() {
+        MacroEngine.clearLogs()
+    }
+
+    fun deleteSession(sessionId: String) {
+        viewModelScope.launch {
+            repository.deleteSession(sessionId).onSuccess {
+                _bannerMessage.value = "Deleted session record"
+            }.onFailure { err ->
+                _bannerMessage.value = err.localizedMessage ?: "Failed to delete session"
+            }
+        }
+    }
+
+    fun exportConfigJson(profile: MacroProfile): String {
+        val current = worldState.value
+        val worldSettings = WorldPersistedSettings(
+            autoConvertEnabled = current.autoConvertEnabled,
+            bagConvertThresholdPercent = current.bagConvertThresholdPercent,
+            autoSprinklerEnabled = current.autoSprinklerEnabled,
+            sprinklerType = current.sprinklerType,
+            autoPathingEnabled = current.autoPathingEnabled,
+            followQuestOcrField = current.followQuestOcrField,
+            autoItemsEnabled = current.autoItemsEnabled,
+            megaBoostEnabled = current.megaBoostEnabled,
+            holdOnSproutOrPuff = current.holdOnSproutOrPuff,
+            memoryMatchEnabled = current.memoryMatchEnabled,
+            stumpSnailParkMode = current.stumpSnailParkMode,
+            balloonBlessingCheckEnabled = current.balloonBlessingCheckEnabled,
+            windShrineEnabled = current.windShrineEnabled,
+            windShrineItem = current.windShrineItem,
+            stickerStackEnabled = current.stickerStackEnabled,
+            autoBlenderEnabled = current.autoBlenderEnabled,
+            blenderRecipe = current.blenderRecipe,
+            antChallengeEnabled = current.antChallengeEnabled,
+            beesmasEnabled = current.beesmasEnabled,
+            nectarPriorityBalancer = current.nectarPriorityBalancer
+        )
+        return ConfigBackupCodec.exportToJson(
+            calibration = calibration.value,
+            profile = profile,
+            world = worldSettings,
+            prefs = afkPreferences.value
+        )
+    }
+
+    fun importConfigJson(rawJson: String, currentProfile: MacroProfile) {
+        val current = worldState.value
+        val curWorld = WorldPersistedSettings(
+            autoConvertEnabled = current.autoConvertEnabled,
+            bagConvertThresholdPercent = current.bagConvertThresholdPercent,
+            autoSprinklerEnabled = current.autoSprinklerEnabled,
+            sprinklerType = current.sprinklerType,
+            autoPathingEnabled = current.autoPathingEnabled,
+            followQuestOcrField = current.followQuestOcrField,
+            autoItemsEnabled = current.autoItemsEnabled,
+            megaBoostEnabled = current.megaBoostEnabled,
+            holdOnSproutOrPuff = current.holdOnSproutOrPuff,
+            memoryMatchEnabled = current.memoryMatchEnabled,
+            stumpSnailParkMode = current.stumpSnailParkMode,
+            balloonBlessingCheckEnabled = current.balloonBlessingCheckEnabled,
+            windShrineEnabled = current.windShrineEnabled,
+            windShrineItem = current.windShrineItem,
+            stickerStackEnabled = current.stickerStackEnabled,
+            autoBlenderEnabled = current.autoBlenderEnabled,
+            blenderRecipe = current.blenderRecipe,
+            antChallengeEnabled = current.antChallengeEnabled,
+            beesmasEnabled = current.beesmasEnabled,
+            nectarPriorityBalancer = current.nectarPriorityBalancer
+        )
+        val result = ConfigBackupCodec.importFromJson(
+            rawJson = rawJson,
+            currentProfile = currentProfile,
+            currentPrefs = afkPreferences.value,
+            currentCal = calibration.value,
+            currentWorld = curWorld
+        )
+        result.onSuccess { decoded ->
+            updateCalibration(decoded.calibration)
+            updateWorldSettings { world ->
+                world.copy(
+                    autoConvertEnabled = decoded.worldSettings.autoConvertEnabled,
+                    bagConvertThresholdPercent = decoded.worldSettings.bagConvertThresholdPercent,
+                    autoSprinklerEnabled = decoded.worldSettings.autoSprinklerEnabled,
+                    sprinklerType = decoded.worldSettings.sprinklerType,
+                    autoPathingEnabled = decoded.worldSettings.autoPathingEnabled,
+                    followQuestOcrField = decoded.worldSettings.followQuestOcrField,
+                    autoItemsEnabled = decoded.worldSettings.autoItemsEnabled,
+                    megaBoostEnabled = decoded.worldSettings.megaBoostEnabled,
+                    holdOnSproutOrPuff = decoded.worldSettings.holdOnSproutOrPuff,
+                    memoryMatchEnabled = decoded.worldSettings.memoryMatchEnabled,
+                    stumpSnailParkMode = decoded.worldSettings.stumpSnailParkMode,
+                    balloonBlessingCheckEnabled = decoded.worldSettings.balloonBlessingCheckEnabled,
+                    windShrineEnabled = decoded.worldSettings.windShrineEnabled,
+                    windShrineItem = decoded.worldSettings.windShrineItem,
+                    stickerStackEnabled = decoded.worldSettings.stickerStackEnabled,
+                    autoBlenderEnabled = decoded.worldSettings.autoBlenderEnabled,
+                    blenderRecipe = decoded.worldSettings.blenderRecipe,
+                    antChallengeEnabled = decoded.worldSettings.antChallengeEnabled,
+                    beesmasEnabled = decoded.worldSettings.beesmasEnabled,
+                    nectarPriorityBalancer = decoded.worldSettings.nectarPriorityBalancer
+                )
+            }
+            updatePreferences { decoded.safePrefs }
+            saveProfile(decoded.profilePatch)
+            _bannerMessage.value = "Imported JSON config backup cleanly!"
+        }.onFailure { err ->
+            _bannerMessage.value = "Invalid config JSON: ${err.message ?: "Parse error"}"
+        }
+    }
+
+    fun testDiscordWebhook(url: String) {
+        viewModelScope.launch {
+            val res = MacroEngine.testDiscordWebhook(url)
+            _bannerMessage.value = if (res.isSuccess) {
+                "Discord test ping sent!"
+            } else {
+                res.exceptionOrNull()?.message ?: "Webhook test failed"
+            }
+        }
+    }
+
+    fun switchTargetFieldQuick(profile: MacroProfile, fieldName: String) {
+        val updated = profile.copy(targetField = fieldName)
+        saveProfile(updated)
+        _bannerMessage.value = "Switched target field -> $fieldName"
+    }
+
+    fun toggleHotbarItem(slot: Int, enabled: Boolean) {
+        MacroEngine.toggleHotbarItem(slot, enabled)
+    }
+
+    fun triggerHotbarItemNow(slot: Int) {
+        MacroEngine.triggerHotbarItemNow(slot)
+    }
+
+    fun testCalibrationTarget(target: CalibrationTarget) {
+        val service = HoneyMacroAccessibilityService.instance
+        if (service != null) {
+            service.updateCalibration(calibration.value)
+            service.testCalibrationTarget(target)
+            _bannerMessage.value = "Dispatched test touch at ${target.label}"
+        } else {
+            _bannerMessage.value = "Enable Honey Macro Accessibility Service in Config to test live touches"
+        }
+    }
+
+    fun configurePlanter(slotIndex: Int, planterType: String, field: String, nectarType: String) {
+        MacroEngine.configurePlanter(slotIndex, planterType, field, nectarType)
+    }
+
+    fun togglePlanterAuto(slotIndex: Int, enabled: Boolean) {
+        MacroEngine.togglePlanterAuto(slotIndex, enabled)
+    }
+
+    fun harvestPlanterNow(slotIndex: Int) {
+        MacroEngine.harvestPlanterNow(slotIndex)
+    }
+
+    fun toggleDispenserAutoClaim(id: String, enabled: Boolean) {
+        MacroEngine.toggleDispenserAutoClaim(id, enabled)
+    }
+
+    fun claimDispenserNow(id: String) {
+        MacroEngine.claimDispenserNow(id)
+    }
+
+    fun toggleBossAutoHunt(id: String, enabled: Boolean) {
+        MacroEngine.toggleBossAutoHunt(id, enabled)
+    }
+
+    fun resetBossTimer(id: String) {
+        MacroEngine.resetBossTimer(id)
+    }
+
     fun joinBssAndDockFloatingTab(context: Context, activeProfile: MacroProfile, script: MacroScript? = null) {
-        // 1. Start the macro if idle, or ensure running
-        if (runtimeState.value.status == com.example.model.MacroStatus.IDLE) {
+        if (runtimeState.value.status == MacroStatus.IDLE) {
             startMacro(context, activeProfile, script)
         }
-        // 2. Dock the floating tab in the selected corner
         _floatingTab.update {
             it.copy(
                 visible = true,
@@ -173,24 +483,12 @@ class MacroViewModel(
                 joinedBssOnce = true
             )
         }
-        // 3. If Accessibility Service is connected, also display the system-level corner Floating Tab
         HoneyMacroAccessibilityService.instance?.showFloatingTab(_floatingTab.value.corner.gravity)
 
-        // 4. Launch Bee Swarm Simulator (Place ID 1537690962) in Roblox if installed
-        val deepLinkIntent = Intent(
-            Intent.ACTION_VIEW,
-            Uri.parse("roblox://experiences/start?placeId=1537690962")
-        ).apply {
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        val robloxLaunch = context.packageManager.getLaunchIntentForPackage("com.roblox.client")
-
+        val launchIntent = MacroEngine.buildBssLaunchIntent(context, afkPreferences.value.vipServerUrl)
         val launched = try {
-            if (deepLinkIntent.resolveActivity(context.packageManager) != null) {
-                context.startActivity(deepLinkIntent)
-                true
-            } else if (robloxLaunch != null) {
-                context.startActivity(robloxLaunch)
+            if (launchIntent != null) {
+                context.startActivity(launchIntent)
                 true
             } else {
                 false
@@ -199,8 +497,9 @@ class MacroViewModel(
             false
         }
 
+        val serverMode = if (afkPreferences.value.vipServerUrl.isNotBlank()) "VIP Server" else "BSS"
         _bannerMessage.value = if (launched) {
-            "Joined BSS — Floating Tab docked at ${_floatingTab.value.corner.label}"
+            "Joined $serverMode — Floating Tab docked at ${_floatingTab.value.corner.label}"
         } else {
             "BSS Bridge armed & Floating Tab docked at ${_floatingTab.value.corner.label} (Roblox not installed on this device)"
         }

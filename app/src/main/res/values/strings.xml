@@ -8,4 +8,5 @@
     <string name="floating_pill_pause">Pause</string>
     <string name="floating_pill_resume">Resume</string>
     <string name="floating_pill_stop">Stop</string>
+    <string name="quick_tile_label">Honey Macro</string>
 </resources>

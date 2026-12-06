@@ -12,31 +12,41 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.BookmarkAdd
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.example.engine.MacroEngine
 import com.example.model.MacroRuntimeState
 import com.example.model.MacroSession
+import com.example.ui.components.BronzeOutlinedButton
 import com.example.ui.components.BronzePanelCard
 import com.example.ui.components.BronzePrimaryButton
 import com.example.ui.components.HoneyRateSparkline
 import com.example.ui.components.MonoStatChip
 import com.example.ui.components.StatusPillBadge
 import com.example.ui.theme.BronzeBright
+import com.example.ui.theme.CoralAlert
 import com.example.ui.theme.CreamMuted
 import com.example.ui.theme.CreamPrimary
 import com.example.ui.theme.CreamSecondary
 import com.example.ui.theme.CyanDrift
 import com.example.ui.theme.EmeraldSafe
+import com.example.ui.theme.EspressoDeepest
 import com.example.ui.theme.HoneyGlow
 import com.example.ui.theme.HoneyGold
 import com.example.ui.theme.JetBrainsMonoFamily
@@ -49,9 +59,20 @@ fun AnalyticsScreen(
     runtimeState: MacroRuntimeState,
     sessions: List<MacroSession>,
     onSaveSnapshot: () -> Unit,
+    onDeleteSession: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
     val dateFormat = SimpleDateFormat("MMM d • HH:mm", Locale.US)
+    val clipboard = LocalClipboardManager.current
+
+    val lifetimeHoney = sessions.sumOf { it.honeyEarned } + runtimeState.honeyEarned
+    val lifetimeSeconds = sessions.sumOf { it.durationSeconds } + runtimeState.elapsedSeconds
+    val peakHourly = maxOf(
+        sessions.maxOfOrNull { it.honeyPerHour } ?: 0L,
+        runtimeState.bestHoneyPerHour,
+        runtimeState.honeyPerHour
+    )
+    val avgHourly = if (sessions.isNotEmpty()) sessions.sumOf { it.honeyPerHour } / sessions.size else runtimeState.honeyPerHour
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -135,8 +156,8 @@ fun AnalyticsScreen(
                         modifier = Modifier.weight(1f)
                     )
                     MonoStatChip(
-                        label = "Anti-Ban",
-                        value = "${runtimeState.antiBanSafetyScore}%",
+                        label = "Peak/hr",
+                        value = MacroEngine.formatCompactNumber(runtimeState.bestHoneyPerHour),
                         accent = EmeraldSafe,
                         modifier = Modifier.weight(1f)
                     )
@@ -160,12 +181,142 @@ fun AnalyticsScreen(
             }
         }
 
+        // Lifetime Personal Records Strip
         item {
-            Text(
-                text = "RECORDED AFK SESSIONS (${sessions.size})",
-                style = MaterialTheme.typography.labelSmall,
-                color = BronzeBright
-            )
+            BronzePanelCard {
+                Text(
+                    text = "LIFETIME BENCHMARKS & TOTALS",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BronzeBright
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    MonoStatChip(
+                        label = "Total Honey",
+                        value = MacroEngine.formatCompactNumber(lifetimeHoney),
+                        accent = HoneyGlow,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MonoStatChip(
+                        label = "Best Rate",
+                        value = "${MacroEngine.formatCompactNumber(peakHourly)}/h",
+                        accent = EmeraldSafe,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MonoStatChip(
+                        label = "Avg Rate",
+                        value = "${MacroEngine.formatCompactNumber(avgHourly)}/h",
+                        accent = CyanDrift,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MonoStatChip(
+                        label = "AFK Time",
+                        value = MacroEngine.formatDuration(lifetimeSeconds),
+                        accent = HoneyGold,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        // Honey by Field Breakdown
+        if (sessions.isNotEmpty()) {
+            val fieldBreakdown = sessions
+                .groupBy { it.targetField.ifBlank { "Unknown Field" } }
+                .map { (field, list) ->
+                    Triple(
+                        field,
+                        list.sumOf { it.honeyEarned },
+                        list.maxOfOrNull { it.honeyPerHour } ?: 0L
+                    )
+                }
+                .sortedByDescending { it.second }
+                .take(5)
+            val maxFieldHoney = (fieldBreakdown.firstOrNull()?.second ?: 1L).coerceAtLeast(1L)
+
+            item {
+                BronzePanelCard {
+                    Text(
+                        text = "HONEY BY FIELD BREAKDOWN",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BronzeBright
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        fieldBreakdown.forEach { (field, totalHoney, bestRate) ->
+                            val frac = (totalHoney.toFloat() / maxFieldHoney.toFloat()).coerceIn(0.04f, 1f)
+                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Text(
+                                        text = field,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = CreamPrimary
+                                    )
+                                    Text(
+                                        text = "${MacroEngine.formatCompactNumber(totalHoney)} • ${MacroEngine.formatCompactNumber(bestRate)}/h",
+                                        fontFamily = JetBrainsMonoFamily,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = HoneyGlow
+                                    )
+                                }
+                                LinearProgressIndicator(
+                                    progress = { frac },
+                                    color = HoneyGold,
+                                    trackColor = EspressoDeepest,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(6.dp)
+                                        .clip(RoundedCornerShape(50))
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        item {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "RECORDED AFK SESSIONS (${sessions.size})",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BronzeBright
+                )
+                if (sessions.isNotEmpty()) {
+                    BronzeOutlinedButton(
+                        onClick = {
+                            val csv = buildString {
+                                appendLine("Profile,Field,DurationSec,HoneyEarned,HoneyPerHour,Tokens,Quests")
+                                sessions.forEach { s ->
+                                    appendLine("\"${s.profileName}\",\"${s.targetField}\",${s.durationSeconds},${s.honeyEarned},${s.honeyPerHour},${s.tokensCollected},${s.questsCompleted}")
+                                }
+                            }
+                            clipboard.setText(AnnotatedString(csv))
+                        },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.testTag("analytics_export_csv_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ContentCopy,
+                            contentDescription = "Copy sessions CSV",
+                            tint = HoneyGlow,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("Copy CSV", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
         }
 
         if (sessions.isEmpty()) {
@@ -208,14 +359,33 @@ fun AnalyticsScreen(
                                 color = BronzeBright
                             )
                         }
-                        val ts = session.createdAt?.toDate()
-                        if (ts != null) {
-                            Text(
-                                text = dateFormat.format(ts),
-                                fontFamily = JetBrainsMonoFamily,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = CreamMuted
-                            )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            val ts = session.createdAt?.toDate()
+                            if (ts != null) {
+                                Text(
+                                    text = dateFormat.format(ts),
+                                    fontFamily = JetBrainsMonoFamily,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = CreamMuted
+                                )
+                            }
+                            if (session.id.isNotBlank()) {
+                                BronzeOutlinedButton(
+                                    onClick = { onDeleteSession(session.id) },
+                                    contentColor = CoralAlert,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.testTag("analytics_delete_${session.id}")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Delete,
+                                        contentDescription = "Delete session",
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
+                            }
                         }
                     }
 

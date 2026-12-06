@@ -166,6 +166,9 @@ class MacroRepository(
             val cleanTokenPriority = profile.tokenPriority.trim().take(30).ifEmpty { "LINK_AND_ABILITY" }
             val cleanHiveStrategy = profile.hiveUpgradeStrategy.trim().take(30).ifEmpty { "BALANCED_SLOTS" }
             val cleanGearTier = profile.gearTargetTier.trim().take(40).ifEmpty { "PETAL_WAND" }
+            val cleanRotationFields = profile.rotationFields.trim().take(280)
+                .ifEmpty { "Pine Tree Forest,Blue Flower Field,Bamboo Field" }
+            val rotationMins = profile.rotationMinutesPerField.coerceIn(3L, 120L)
 
             val jitter = profile.jitterPercent.coerceIn(0L, 40L)
             val microBreak = profile.microBreakMinutes.coerceIn(0L, 120L)
@@ -178,6 +181,9 @@ class MacroRepository(
                     "userId" to uid,
                     "name" to cleanName,
                     "targetField" to cleanField,
+                    "fieldRotationEnabled" to profile.fieldRotationEnabled,
+                    "rotationFields" to cleanRotationFields,
+                    "rotationMinutesPerField" to rotationMins,
                     "gatherPattern" to cleanPattern,
                     "autoQuestsEnabled" to profile.autoQuestsEnabled,
                     "questGivers" to cleanQuestGivers,
@@ -205,6 +211,9 @@ class MacroRepository(
                 val updates = mapOf(
                     "name" to cleanName,
                     "targetField" to cleanField,
+                    "fieldRotationEnabled" to profile.fieldRotationEnabled,
+                    "rotationFields" to cleanRotationFields,
+                    "rotationMinutesPerField" to rotationMins,
                     "gatherPattern" to cleanPattern,
                     "autoQuestsEnabled" to profile.autoQuestsEnabled,
                     "questGivers" to cleanQuestGivers,
@@ -378,6 +387,22 @@ class MacroRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, OperationType.CREATE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun deleteSession(sessionId: String): Result<Unit> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        val docRef = db.collection("users").document(uid).collection("sessions").document(sessionId)
+        return try {
+            requireUserId()
+            require(sessionId.isNotBlank()) { "Session ID cannot be blank" }
+            docRef.delete().await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.DELETE, docRef.path)
             Result.failure(e)
         }
     }

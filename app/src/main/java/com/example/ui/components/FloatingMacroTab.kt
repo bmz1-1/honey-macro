@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
@@ -32,6 +33,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoMode
+import androidx.compose.material.icons.rounded.Bolt
+import androidx.compose.material.icons.rounded.CenterFocusStrong
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Pause
@@ -56,14 +60,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.example.engine.MacroEngine
 import com.example.model.AfkPreferences
+import com.example.model.MacroCatalog
 import com.example.model.MacroProfile
 import com.example.model.MacroRuntimeState
 import com.example.model.MacroStatus
@@ -100,14 +107,25 @@ fun BoxScope.FloatingMacroTabOverlay(
     onToggleExpanded: (Boolean) -> Unit,
     onSelectCorner: (FloatingCorner) -> Unit,
     onUpdateProfile: (MacroProfile) -> Unit,
+    onSelectField: (String) -> Unit,
+    onTriggerMegaBoost: () -> Unit,
     onResetDrift: () -> Unit,
     onTestReconnect: () -> Unit,
+    onTriggerConvert: () -> Unit,
+    onOpenCalibration: () -> Unit,
     onToggleOledDimmer: (Boolean) -> Unit,
     onOpenFullSettings: () -> Unit,
     onHideTab: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (!tabState.visible) return
+
+    val haptics = LocalHapticFeedback.current
+    val performHaptic: () -> Unit = {
+        if (afkPreferences.hapticFeedbackEnabled) {
+            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        }
+    }
 
     if (tabState.expanded) {
         BackHandler {
@@ -130,6 +148,8 @@ fun BoxScope.FloatingMacroTabOverlay(
     val statusColor by animateColorAsState(
         targetValue = when (runtimeState.status) {
             MacroStatus.RUNNING -> EmeraldSafe
+            MacroStatus.WALKING_TO_FIELD -> CyanDrift
+            MacroStatus.CONVERTING -> HoneyGlow
             MacroStatus.PAUSED -> HoneyGold
             MacroStatus.RECALIBRATING -> CyanDrift
             MacroStatus.MICRO_BREAK -> BronzeBright
@@ -230,24 +250,30 @@ fun BoxScope.FloatingMacroTabOverlay(
                                 Text(
                                     text = if (runtimeState.status == MacroStatus.PAUSED) "PAUSED"
                                     else if (runtimeState.status == MacroStatus.IDLE) "TAB READY"
-                                    else MacroEngine.formatDuration(runtimeState.elapsedSeconds),
+                                    else "${MacroEngine.formatDuration(runtimeState.elapsedSeconds)} • ${runtimeState.bagFillPercent}%",
                                     fontFamily = JetBrainsMonoFamily,
                                     fontWeight = FontWeight.Bold,
                                     style = MaterialTheme.typography.labelSmall,
                                     color = HoneyGlow
                                 )
                                 Text(
-                                    text = if (runtimeState.status == MacroStatus.IDLE) "Honey Tab"
-                                    else "${MacroEngine.formatCompactNumber(runtimeState.honeyPerHour)}/h",
+                                    text = if (runtimeState.status == MacroStatus.IDLE) {
+                                        if (runtimeState.visionProjectionActive) "Vision Live" else "Honey Tab"
+                                    } else {
+                                        "${MacroEngine.formatCompactNumber(runtimeState.honeyPerHour)}/h"
+                                    },
                                     fontFamily = JetBrainsMonoFamily,
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = CreamSecondary
+                                    color = if (runtimeState.visionProjectionActive) CyanDrift else CreamSecondary
                                 )
                             }
 
                             val isPausedOrIdle = runtimeState.status == MacroStatus.PAUSED || runtimeState.status == MacroStatus.IDLE
                             BronzeOutlinedButton(
-                                onClick = onTogglePauseResume,
+                                onClick = {
+                                    performHaptic()
+                                    onTogglePauseResume()
+                                },
                                 containerColor = if (isPausedOrIdle) BronzeSubtleBg else EspressoElevated,
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
                                 modifier = Modifier.testTag("floating_pause_resume_button")
@@ -317,7 +343,7 @@ fun BoxScope.FloatingMacroTabOverlay(
                                             color = HoneyGlow
                                         )
                                         Text(
-                                            text = "${runtimeState.status.label} • ${activeProfile.targetField}",
+                                            text = "${runtimeState.status.label} • Bag ${runtimeState.bagFillPercent}% • Bat ${runtimeState.batteryPercent}%",
                                             style = MaterialTheme.typography.bodySmall,
                                             color = CreamSecondary
                                         )
@@ -339,7 +365,10 @@ fun BoxScope.FloatingMacroTabOverlay(
                             ) {
                                 val isPausedOrIdle = runtimeState.status == MacroStatus.PAUSED || runtimeState.status == MacroStatus.IDLE
                                 BronzeAccentButton(
-                                    onClick = onTogglePauseResume,
+                                    onClick = {
+                                        performHaptic()
+                                        onTogglePauseResume()
+                                    },
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
                                     modifier = Modifier
                                         .weight(1f)
@@ -360,7 +389,10 @@ fun BoxScope.FloatingMacroTabOverlay(
                                     )
                                 }
                                 BronzeOutlinedButton(
-                                    onClick = onStopMacro,
+                                    onClick = {
+                                        performHaptic()
+                                        onStopMacro()
+                                    },
                                     enabled = runtimeState.status != MacroStatus.IDLE,
                                     contentColor = CoralAlert,
                                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
@@ -378,12 +410,53 @@ fun BoxScope.FloatingMacroTabOverlay(
 
                             // Utility Quick Actions
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 BronzeOutlinedButton(
-                                    onClick = onResetDrift,
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    onClick = {
+                                        performHaptic()
+                                        onTriggerConvert()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("floating_convert_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoMode,
+                                        contentDescription = "Convert bag at hive",
+                                        tint = HoneyGlow,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(Modifier.width(2.dp))
+                                    Text("Conv", style = MaterialTheme.typography.labelSmall)
+                                }
+                                BronzeOutlinedButton(
+                                    onClick = {
+                                        performHaptic()
+                                        onTriggerMegaBoost()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("floating_boost_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Bolt,
+                                        contentDescription = "Fire Mega Boost rotation",
+                                        tint = HoneyGold,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                    Spacer(Modifier.width(2.dp))
+                                    Text("Boost", style = MaterialTheme.typography.labelSmall)
+                                }
+                                BronzeOutlinedButton(
+                                    onClick = {
+                                        performHaptic()
+                                        onResetDrift()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("floating_reset_drift_button")
@@ -392,14 +465,17 @@ fun BoxScope.FloatingMacroTabOverlay(
                                         imageVector = Icons.Rounded.MyLocation,
                                         contentDescription = "Reset field drift",
                                         tint = CyanDrift,
-                                        modifier = Modifier.size(15.dp)
+                                        modifier = Modifier.size(13.dp)
                                     )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Anchor", style = MaterialTheme.typography.labelMedium)
+                                    Spacer(Modifier.width(2.dp))
+                                    Text("Anchor", style = MaterialTheme.typography.labelSmall)
                                 }
                                 BronzeOutlinedButton(
-                                    onClick = onTestReconnect,
-                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    onClick = {
+                                        performHaptic()
+                                        onTestReconnect()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("floating_reconnect_button")
@@ -408,10 +484,37 @@ fun BoxScope.FloatingMacroTabOverlay(
                                         imageVector = Icons.Rounded.Refresh,
                                         contentDescription = "Reconnect watchdog",
                                         tint = EmeraldSafe,
-                                        modifier = Modifier.size(15.dp)
+                                        modifier = Modifier.size(13.dp)
                                     )
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Reconnect", style = MaterialTheme.typography.labelMedium)
+                                    Spacer(Modifier.width(2.dp))
+                                    Text("Reconn", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+
+                            // Quick Field Switcher Strip
+                            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                                Text(
+                                    text = "QUICK FIELD SWITCH",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = BronzeBright
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState())
+                                ) {
+                                    MacroCatalog.fields.forEach { field ->
+                                        BronzeChipButton(
+                                            label = field.substringBefore(" Field").substringBefore(" Forest").substringBefore(" Patch"),
+                                            selected = runtimeState.activeField == field || activeProfile.targetField == field,
+                                            onClick = {
+                                                performHaptic()
+                                                onSelectField(field)
+                                            },
+                                            testTag = "floating_field_${field.lowercase().replace(' ', '_')}"
+                                        )
+                                    }
                                 }
                             }
 
@@ -501,7 +604,7 @@ fun BoxScope.FloatingMacroTabOverlay(
                             }
 
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 BronzePrimaryButton(
@@ -517,10 +620,29 @@ fun BoxScope.FloatingMacroTabOverlay(
                                     Icon(
                                         imageVector = Icons.Rounded.Settings,
                                         contentDescription = "Full settings",
-                                        modifier = Modifier.size(16.dp)
+                                        modifier = Modifier.size(15.dp)
                                     )
                                     Spacer(Modifier.width(4.dp))
-                                    Text("Full Config", style = MaterialTheme.typography.labelMedium)
+                                    Text("Config", style = MaterialTheme.typography.labelMedium)
+                                }
+                                BronzeOutlinedButton(
+                                    onClick = {
+                                        onToggleExpanded(false)
+                                        onOpenCalibration()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("floating_calibration_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CenterFocusStrong,
+                                        contentDescription = "Calibrate controls",
+                                        tint = CyanDrift,
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                    Spacer(Modifier.width(4.dp))
+                                    Text("Calibrate", style = MaterialTheme.typography.labelMedium)
                                 }
                                 BronzeOutlinedButton(
                                     onClick = onHideTab,

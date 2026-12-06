@@ -30,6 +30,17 @@ object MacroScriptParser {
         "DRIFT_CHECK",
         "ANTI_BAN_BREAK",
         "RECONNECT_CHECK",
+        "CONVERT_HIVE",
+        "PLACE_SPRINKLER",
+        "USE_ITEM",
+        "CLAIM_WORLD",
+        "CHECK_VISION",
+        "CAMERA_ALIGN",
+        "ZOOM_OUT",
+        "ANT_CHALLENGE",
+        "WIND_SHRINE",
+        "STICKER_STACK",
+        "BLEND",
         "WAIT"
     )
 
@@ -106,6 +117,61 @@ object MacroScriptParser {
                     LogCategory.RECONNECT,
                     "Verify server heartbeat (${args["COOLDOWN"] ?: "15s"} watchdog)",
                     1200L
+                )
+                "CONVERT_HIVE" -> Triple(
+                    LogCategory.HIVE,
+                    "Reset & convert backpack at Hive",
+                    2200L
+                )
+                "PLACE_SPRINKLER" -> Triple(
+                    LogCategory.FARM,
+                    "Place calibrated sprinkler (${args["TYPE"] ?: "Equipped"})",
+                    900L
+                )
+                "USE_ITEM" -> Triple(
+                    LogCategory.TOKEN,
+                    "Trigger hotbar slot #${args["SLOT"] ?: "2"} (${args["ITEM"] ?: "Buff"})",
+                    850L
+                )
+                "CLAIM_WORLD" -> Triple(
+                    LogCategory.QUEST,
+                    "Visit & claim world objective (${args["ID"] ?: "wealth"})",
+                    2000L
+                )
+                "CHECK_VISION" -> Triple(
+                    LogCategory.VISION,
+                    "Inspect ML Kit OCR quest, honey & backpack %",
+                    900L
+                )
+                "CAMERA_ALIGN" -> Triple(
+                    LogCategory.DRIFT,
+                    "Reset camera pitch & zoom (${args["PINCHES"] ?: "2"} pinches)",
+                    1100L
+                )
+                "ZOOM_OUT" -> Triple(
+                    LogCategory.DRIFT,
+                    "Pinch-zoom camera out (${args["PINCHES"] ?: "2"}x)",
+                    800L
+                )
+                "ANT_CHALLENGE" -> Triple(
+                    LogCategory.FARM,
+                    "Enter & run Ant Challenge pass",
+                    2400L
+                )
+                "WIND_SHRINE" -> Triple(
+                    LogCategory.BOOST,
+                    "Donate ${args["ITEM"] ?: "Cloud Vial"} at Wind Shrine",
+                    1800L
+                )
+                "STICKER_STACK" -> Triple(
+                    LogCategory.BOOST,
+                    "Refresh Sticker Stacker machine buff",
+                    1800L
+                )
+                "BLEND" -> Triple(
+                    LogCategory.GEAR,
+                    "Queue Blender craft (${args["RECIPE"] ?: "Enzymes"})",
+                    1600L
                 )
                 else -> {
                     val secs = (args["SECONDS"]?.toLongOrNull() ?: 2L).coerceIn(1L, 30L)

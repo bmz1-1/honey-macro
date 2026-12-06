@@ -26,6 +26,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.PlayArrow
@@ -47,8 +49,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -91,6 +95,7 @@ fun ScriptingScreen(
     onDeleteScript: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val clipboard = LocalClipboardManager.current
     var editingScript by remember {
         mutableStateOf(
             MacroScript(
@@ -114,6 +119,16 @@ fun ScriptingScreen(
         "MOVE_TO FIELD=PepperPatch BEZIER=true;" to "+ MOVE_TO",
         "PATTERN BOWTIE_DRIFT JITTER=20%;" to "+ PATTERN",
         "COLLECT_TOKENS PRIORITY=MYTHIC_PRIORITY;" to "+ TOKENS",
+        "CONVERT_HIVE;" to "+ CONVERT",
+        "CAMERA_ALIGN PINCHES=2;" to "+ CAMERA",
+        "PLACE_SPRINKLER TYPE=SupremeSaturator;" to "+ SPRINKLER",
+        "USE_ITEM SLOT=2 ITEM=MicroConverter;" to "+ USE_ITEM",
+        "ANT_CHALLENGE;" to "+ ANT",
+        "WIND_SHRINE ITEM=CloudVial;" to "+ SHRINE",
+        "STICKER_STACK;" to "+ STICKER",
+        "BLEND RECIPE=Enzymes;" to "+ BLEND",
+        "CLAIM_WORLD ID=wealth;" to "+ CLAIM_WORLD",
+        "CHECK_VISION;" to "+ CHECK_VISION",
         "QUEST_CYCLE GIVERS=Polar,Bucko;" to "+ QUESTS",
         "HIVE_UPGRADE STRATEGY=BALANCED_SLOTS;" to "+ HIVE",
         "GEAR_UPGRADE TARGET=TIDE_POPPER;" to "+ GEAR",
@@ -178,6 +193,40 @@ fun ScriptingScreen(
             }
         }
 
+        // Script Templates Strip
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "ONE-TAP BSS TEMPLATES",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BronzeBright
+                )
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                ) {
+                    MacroCatalog.scriptTemplates.forEach { tpl ->
+                        BronzeChipButton(
+                            label = tpl.title,
+                            selected = editingScript.title == tpl.title,
+                            onClick = {
+                                editingScript = MacroScript(
+                                    title = tpl.title,
+                                    description = tpl.description,
+                                    category = tpl.category,
+                                    scriptBody = tpl.scriptBody,
+                                    antiBanWrapped = true
+                                )
+                            },
+                            testTag = "script_template_${tpl.title.lowercase().replace(' ', '_')}"
+                        )
+                    }
+                }
+            }
+        }
+
         // Script Editor Card
         item {
             BronzePanelCard(highlighted = true) {
@@ -191,24 +240,49 @@ fun ScriptingScreen(
                         style = MaterialTheme.typography.labelSmall,
                         color = BronzeBright
                     )
-                    BronzeOutlinedButton(
-                        onClick = {
-                            editingScript = MacroScript(
-                                title = "Custom AFK Script",
-                                description = "User-authored loop",
-                                category = "CUSTOM",
-                                loopCount = 0L,
-                                estimatedCycleSec = 60L,
-                                scriptBody = "RECONNECT_CHECK COOLDOWN=15s;\nMOVE_TO FIELD=PineTree BEZIER=true;\nPATTERN CORNER_SNAKE JITTER=18%;\nDRIFT_CHECK SENSITIVITY=85;",
-                                antiBanWrapped = true
-                            )
-                        },
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        modifier = Modifier.testTag("script_new_draft_button")
-                    ) {
-                        Icon(Icons.Rounded.Add, contentDescription = "New script", modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Blank", style = MaterialTheme.typography.labelMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        BronzeOutlinedButton(
+                            onClick = { clipboard.setText(AnnotatedString(editingScript.scriptBody)) },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            modifier = Modifier.testTag("script_copy_button")
+                        ) {
+                            Icon(Icons.Rounded.ContentCopy, contentDescription = "Copy script DSL", modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text("Copy", style = MaterialTheme.typography.labelSmall)
+                        }
+                        BronzeOutlinedButton(
+                            onClick = {
+                                val pasted = clipboard.getText()?.text
+                                if (!pasted.isNullOrBlank()) {
+                                    editingScript = editingScript.copy(scriptBody = pasted.take(4000))
+                                }
+                            },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                            modifier = Modifier.testTag("script_paste_button")
+                        ) {
+                            Icon(Icons.Rounded.ContentPaste, contentDescription = "Paste script DSL", modifier = Modifier.size(14.dp))
+                            Spacer(Modifier.width(3.dp))
+                            Text("Paste", style = MaterialTheme.typography.labelSmall)
+                        }
+                        BronzeOutlinedButton(
+                            onClick = {
+                                editingScript = MacroScript(
+                                    title = "Custom AFK Script",
+                                    description = "User-authored loop",
+                                    category = "CUSTOM",
+                                    loopCount = 0L,
+                                    estimatedCycleSec = 60L,
+                                    scriptBody = "RECONNECT_CHECK COOLDOWN=15s;\nMOVE_TO FIELD=PineTree BEZIER=true;\nPATTERN CORNER_SNAKE JITTER=18%;\nDRIFT_CHECK SENSITIVITY=85;",
+                                    antiBanWrapped = true
+                                )
+                            },
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.testTag("script_new_draft_button")
+                        ) {
+                            Icon(Icons.Rounded.Add, contentDescription = "New script", modifier = Modifier.size(15.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Blank", style = MaterialTheme.typography.labelMedium)
+                        }
                     }
                 }
 

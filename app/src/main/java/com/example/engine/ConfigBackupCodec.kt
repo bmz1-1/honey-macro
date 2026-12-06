@@ -1,0 +1,285 @@
+package com.example.engine
+
+import com.example.data.WorldPersistedSettings
+import com.example.model.AfkPreferences
+import com.example.model.CalibrationPreset
+import com.example.model.DeviceCalibration
+import com.example.model.MacroProfile
+import com.example.model.ScreenPoint
+import com.example.model.ScreenRegion
+import org.json.JSONObject
+
+data class DecodedMacroBackup(
+    val calibration: DeviceCalibration,
+    val profilePatch: MacroProfile,
+    val worldSettings: WorldPersistedSettings,
+    val safePrefs: AfkPreferences
+)
+
+object ConfigBackupCodec {
+
+    private const val BACKUP_VERSION = 2
+
+    fun exportToJson(
+        calibration: DeviceCalibration,
+        profile: MacroProfile,
+        world: WorldPersistedSettings,
+        prefs: AfkPreferences
+    ): String {
+        val root = JSONObject()
+        root.put("version", BACKUP_VERSION)
+
+        root.put("calibration", JSONObject().apply {
+            put("preset", calibration.preset.name)
+            put("joy", pointJson(calibration.joystickCenter))
+            put("joyRadius", calibration.joystickRadiusFraction.toDouble())
+            put("dig", pointJson(calibration.digButton))
+            put("jump", pointJson(calibration.jumpButton))
+            put("sprinkler", pointJson(calibration.sprinklerButton))
+            put("hotbarStart", pointJson(calibration.hotbarStart))
+            put("hotbarEnd", pointJson(calibration.hotbarEnd))
+            put("convert", pointJson(calibration.convertButton))
+            put("menu", pointJson(calibration.menuButton))
+            put("resetConfirm", pointJson(calibration.resetConfirmButton))
+            put("reconnect", pointJson(calibration.reconnectButton))
+            put("bagRegion", regionJson(calibration.backpackBarRegion))
+            put("honeyRegion", regionJson(calibration.honeyCounterRegion))
+            put("questRegion", regionJson(calibration.questTrackerRegion))
+            put("reconnRegion", regionJson(calibration.reconnectDialogRegion))
+            put("playRegion", regionJson(calibration.playAreaRegion))
+        })
+
+        root.put("profile", JSONObject().apply {
+            put("name", profile.name)
+            put("targetField", profile.targetField)
+            put("fieldRotationEnabled", profile.fieldRotationEnabled)
+            put("rotationFields", profile.rotationFields)
+            put("rotationMinutesPerField", profile.rotationMinutesPerField)
+            put("gatherPattern", profile.gatherPattern)
+            put("autoQuestsEnabled", profile.autoQuestsEnabled)
+            put("questGivers", profile.questGivers)
+            put("autoTokenPickupEnabled", profile.autoTokenPickupEnabled)
+            put("tokenPriority", profile.tokenPriority)
+            put("autoHiveUpgradeEnabled", profile.autoHiveUpgradeEnabled)
+            put("hiveUpgradeStrategy", profile.hiveUpgradeStrategy)
+            put("autoGearUpgradeEnabled", profile.autoGearUpgradeEnabled)
+            put("gearTargetTier", profile.gearTargetTier)
+            put("antiBanEnabled", profile.antiBanEnabled)
+            put("jitterPercent", profile.jitterPercent)
+            put("bezierCurvePaths", profile.bezierCurvePaths)
+            put("microBreakMinutes", profile.microBreakMinutes)
+            put("antiFieldDriftEnabled", profile.antiFieldDriftEnabled)
+            put("driftSensitivity", profile.driftSensitivity)
+            put("recalibrateEveryLoops", profile.recalibrateEveryLoops)
+            put("autoReconnectEnabled", profile.autoReconnectEnabled)
+            put("reconnectCooldownSec", profile.reconnectCooldownSec)
+        })
+
+        root.put("world", JSONObject().apply {
+            put("autoConvertEnabled", world.autoConvertEnabled)
+            put("bagConvertThresholdPercent", world.bagConvertThresholdPercent)
+            put("autoSprinklerEnabled", world.autoSprinklerEnabled)
+            put("sprinklerType", world.sprinklerType)
+            put("autoPathingEnabled", world.autoPathingEnabled)
+            put("followQuestOcrField", world.followQuestOcrField)
+            put("autoItemsEnabled", world.autoItemsEnabled)
+            put("megaBoostEnabled", world.megaBoostEnabled)
+            put("holdOnSproutOrPuff", world.holdOnSproutOrPuff)
+            put("memoryMatchEnabled", world.memoryMatchEnabled)
+            put("stumpSnailParkMode", world.stumpSnailParkMode)
+            put("balloonBlessingCheckEnabled", world.balloonBlessingCheckEnabled)
+            put("windShrineEnabled", world.windShrineEnabled)
+            put("windShrineItem", world.windShrineItem)
+            put("stickerStackEnabled", world.stickerStackEnabled)
+            put("autoBlenderEnabled", world.autoBlenderEnabled)
+            put("blenderRecipe", world.blenderRecipe)
+            put("antChallengeEnabled", world.antChallengeEnabled)
+            put("beesmasEnabled", world.beesmasEnabled)
+            put("nectarPriorityBalancer", world.nectarPriorityBalancer)
+        })
+
+        // Never export sensitive discordWebhookUrl or vipServerUrl to keep shared configs safe
+        root.put("prefs", JSONObject().apply {
+            put("floatingTapEnabled", prefs.floatingTapEnabled)
+            put("oledNightDimmer", prefs.oledNightDimmer)
+            put("thermalGuardEnabled", prefs.thermalGuardEnabled)
+            put("maxTempCelsius", prefs.maxTempCelsius.toDouble())
+            put("autoSaveSessionOnStop", prefs.autoSaveSessionOnStop)
+            put("hapticFeedbackEnabled", prefs.hapticFeedbackEnabled)
+            put("audioAlertsEnabled", prefs.audioAlertsEnabled)
+            put("stayAwakeDuringMacro", prefs.stayAwakeDuringMacro)
+            put("fieldCycleResetToHive", prefs.fieldCycleResetToHive)
+            put("lowBatteryGuardEnabled", prefs.lowBatteryGuardEnabled)
+            put("minBatteryPercent", prefs.minBatteryPercent)
+            put("honeyGoalAmount", prefs.honeyGoalAmount)
+            put("maxSessionMinutes", prefs.maxSessionMinutes)
+            put("cameraAlignOnReset", prefs.cameraAlignOnReset)
+            put("cameraZoomPinches", prefs.cameraZoomPinches)
+            put("walkSpeedMultiplier", prefs.walkSpeedMultiplier.toDouble())
+            put("scheduleEnabled", prefs.scheduleEnabled)
+            put("scheduleStartHour", prefs.scheduleStartHour)
+            put("scheduleStopHour", prefs.scheduleStopHour)
+        })
+
+        return root.toString(2)
+    }
+
+    fun importFromJson(
+        rawJson: String,
+        currentProfile: MacroProfile,
+        currentPrefs: AfkPreferences,
+        currentCal: DeviceCalibration,
+        currentWorld: WorldPersistedSettings
+    ): Result<DecodedMacroBackup> {
+        return try {
+            val root = JSONObject(rawJson.trim())
+            val calObj = root.optJSONObject("calibration")
+            val cal = if (calObj != null) {
+                val preset = CalibrationPreset.entries.firstOrNull {
+                    it.name == calObj.optString("preset", currentCal.preset.name)
+                } ?: currentCal.preset
+                currentCal.copy(
+                    preset = preset,
+                    joystickCenter = readPoint(calObj.optJSONObject("joy"), currentCal.joystickCenter),
+                    joystickRadiusFraction = calObj.optDouble("joyRadius", currentCal.joystickRadiusFraction.toDouble()).toFloat().coerceIn(0.05f, 0.22f),
+                    digButton = readPoint(calObj.optJSONObject("dig"), currentCal.digButton),
+                    jumpButton = readPoint(calObj.optJSONObject("jump"), currentCal.jumpButton),
+                    sprinklerButton = readPoint(calObj.optJSONObject("sprinkler"), currentCal.sprinklerButton),
+                    hotbarStart = readPoint(calObj.optJSONObject("hotbarStart"), currentCal.hotbarStart),
+                    hotbarEnd = readPoint(calObj.optJSONObject("hotbarEnd"), currentCal.hotbarEnd),
+                    convertButton = readPoint(calObj.optJSONObject("convert"), currentCal.convertButton),
+                    menuButton = readPoint(calObj.optJSONObject("menu"), currentCal.menuButton),
+                    resetConfirmButton = readPoint(calObj.optJSONObject("resetConfirm"), currentCal.resetConfirmButton),
+                    reconnectButton = readPoint(calObj.optJSONObject("reconnect"), currentCal.reconnectButton),
+                    backpackBarRegion = readRegion(calObj.optJSONObject("bagRegion"), currentCal.backpackBarRegion),
+                    honeyCounterRegion = readRegion(calObj.optJSONObject("honeyRegion"), currentCal.honeyCounterRegion),
+                    questTrackerRegion = readRegion(calObj.optJSONObject("questRegion"), currentCal.questTrackerRegion),
+                    reconnectDialogRegion = readRegion(calObj.optJSONObject("reconnRegion"), currentCal.reconnectDialogRegion),
+                    playAreaRegion = readRegion(calObj.optJSONObject("playRegion"), currentCal.playAreaRegion)
+                )
+            } else {
+                currentCal
+            }
+
+            val pObj = root.optJSONObject("profile")
+            val profile = if (pObj != null) {
+                currentProfile.copy(
+                    name = pObj.optString("name", currentProfile.name).take(50),
+                    targetField = pObj.optString("targetField", currentProfile.targetField),
+                    fieldRotationEnabled = pObj.optBoolean("fieldRotationEnabled", currentProfile.fieldRotationEnabled),
+                    rotationFields = pObj.optString("rotationFields", currentProfile.rotationFields),
+                    rotationMinutesPerField = pObj.optLong("rotationMinutesPerField", currentProfile.rotationMinutesPerField).coerceIn(3L, 120L),
+                    gatherPattern = pObj.optString("gatherPattern", currentProfile.gatherPattern),
+                    autoQuestsEnabled = pObj.optBoolean("autoQuestsEnabled", currentProfile.autoQuestsEnabled),
+                    questGivers = pObj.optString("questGivers", currentProfile.questGivers),
+                    autoTokenPickupEnabled = pObj.optBoolean("autoTokenPickupEnabled", currentProfile.autoTokenPickupEnabled),
+                    tokenPriority = pObj.optString("tokenPriority", currentProfile.tokenPriority),
+                    autoHiveUpgradeEnabled = pObj.optBoolean("autoHiveUpgradeEnabled", currentProfile.autoHiveUpgradeEnabled),
+                    hiveUpgradeStrategy = pObj.optString("hiveUpgradeStrategy", currentProfile.hiveUpgradeStrategy),
+                    autoGearUpgradeEnabled = pObj.optBoolean("autoGearUpgradeEnabled", currentProfile.autoGearUpgradeEnabled),
+                    gearTargetTier = pObj.optString("gearTargetTier", currentProfile.gearTargetTier),
+                    antiBanEnabled = pObj.optBoolean("antiBanEnabled", currentProfile.antiBanEnabled),
+                    jitterPercent = pObj.optLong("jitterPercent", currentProfile.jitterPercent).coerceIn(0L, 40L),
+                    bezierCurvePaths = pObj.optBoolean("bezierCurvePaths", currentProfile.bezierCurvePaths),
+                    microBreakMinutes = pObj.optLong("microBreakMinutes", currentProfile.microBreakMinutes).coerceIn(0L, 120L),
+                    antiFieldDriftEnabled = pObj.optBoolean("antiFieldDriftEnabled", currentProfile.antiFieldDriftEnabled),
+                    driftSensitivity = pObj.optLong("driftSensitivity", currentProfile.driftSensitivity).coerceIn(1L, 100L),
+                    recalibrateEveryLoops = pObj.optLong("recalibrateEveryLoops", currentProfile.recalibrateEveryLoops).coerceIn(1L, 50L),
+                    autoReconnectEnabled = pObj.optBoolean("autoReconnectEnabled", currentProfile.autoReconnectEnabled),
+                    reconnectCooldownSec = pObj.optLong("reconnectCooldownSec", currentProfile.reconnectCooldownSec).coerceIn(5L, 300L)
+                )
+            } else {
+                currentProfile
+            }
+
+            val wObj = root.optJSONObject("world")
+            val world = if (wObj != null) {
+                currentWorld.copy(
+                    autoConvertEnabled = wObj.optBoolean("autoConvertEnabled", currentWorld.autoConvertEnabled),
+                    bagConvertThresholdPercent = wObj.optInt("bagConvertThresholdPercent", currentWorld.bagConvertThresholdPercent).coerceIn(60, 100),
+                    autoSprinklerEnabled = wObj.optBoolean("autoSprinklerEnabled", currentWorld.autoSprinklerEnabled),
+                    sprinklerType = wObj.optString("sprinklerType", currentWorld.sprinklerType),
+                    autoPathingEnabled = wObj.optBoolean("autoPathingEnabled", currentWorld.autoPathingEnabled),
+                    followQuestOcrField = wObj.optBoolean("followQuestOcrField", currentWorld.followQuestOcrField),
+                    autoItemsEnabled = wObj.optBoolean("autoItemsEnabled", currentWorld.autoItemsEnabled),
+                    megaBoostEnabled = wObj.optBoolean("megaBoostEnabled", currentWorld.megaBoostEnabled),
+                    holdOnSproutOrPuff = wObj.optBoolean("holdOnSproutOrPuff", currentWorld.holdOnSproutOrPuff),
+                    memoryMatchEnabled = wObj.optBoolean("memoryMatchEnabled", currentWorld.memoryMatchEnabled),
+                    stumpSnailParkMode = wObj.optBoolean("stumpSnailParkMode", currentWorld.stumpSnailParkMode),
+                    balloonBlessingCheckEnabled = wObj.optBoolean("balloonBlessingCheckEnabled", currentWorld.balloonBlessingCheckEnabled),
+                    windShrineEnabled = wObj.optBoolean("windShrineEnabled", currentWorld.windShrineEnabled),
+                    windShrineItem = wObj.optString("windShrineItem", currentWorld.windShrineItem),
+                    stickerStackEnabled = wObj.optBoolean("stickerStackEnabled", currentWorld.stickerStackEnabled),
+                    autoBlenderEnabled = wObj.optBoolean("autoBlenderEnabled", currentWorld.autoBlenderEnabled),
+                    blenderRecipe = wObj.optString("blenderRecipe", currentWorld.blenderRecipe),
+                    antChallengeEnabled = wObj.optBoolean("antChallengeEnabled", currentWorld.antChallengeEnabled),
+                    beesmasEnabled = wObj.optBoolean("beesmasEnabled", currentWorld.beesmasEnabled),
+                    nectarPriorityBalancer = wObj.optBoolean("nectarPriorityBalancer", currentWorld.nectarPriorityBalancer)
+                )
+            } else {
+                currentWorld
+            }
+
+            val prefObj = root.optJSONObject("prefs")
+            val prefs = if (prefObj != null) {
+                currentPrefs.copy(
+                    floatingTapEnabled = prefObj.optBoolean("floatingTapEnabled", currentPrefs.floatingTapEnabled),
+                    oledNightDimmer = prefObj.optBoolean("oledNightDimmer", currentPrefs.oledNightDimmer),
+                    thermalGuardEnabled = prefObj.optBoolean("thermalGuardEnabled", currentPrefs.thermalGuardEnabled),
+                    maxTempCelsius = prefObj.optDouble("maxTempCelsius", currentPrefs.maxTempCelsius.toDouble()).toFloat().coerceIn(35f, 50f),
+                    autoSaveSessionOnStop = prefObj.optBoolean("autoSaveSessionOnStop", currentPrefs.autoSaveSessionOnStop),
+                    hapticFeedbackEnabled = prefObj.optBoolean("hapticFeedbackEnabled", currentPrefs.hapticFeedbackEnabled),
+                    audioAlertsEnabled = prefObj.optBoolean("audioAlertsEnabled", currentPrefs.audioAlertsEnabled),
+                    stayAwakeDuringMacro = prefObj.optBoolean("stayAwakeDuringMacro", currentPrefs.stayAwakeDuringMacro),
+                    fieldCycleResetToHive = prefObj.optBoolean("fieldCycleResetToHive", currentPrefs.fieldCycleResetToHive),
+                    lowBatteryGuardEnabled = prefObj.optBoolean("lowBatteryGuardEnabled", currentPrefs.lowBatteryGuardEnabled),
+                    minBatteryPercent = prefObj.optInt("minBatteryPercent", currentPrefs.minBatteryPercent).coerceIn(5, 40),
+                    honeyGoalAmount = prefObj.optLong("honeyGoalAmount", currentPrefs.honeyGoalAmount).coerceAtLeast(1L),
+                    maxSessionMinutes = prefObj.optInt("maxSessionMinutes", currentPrefs.maxSessionMinutes).coerceIn(0, 1440),
+                    cameraAlignOnReset = prefObj.optBoolean("cameraAlignOnReset", currentPrefs.cameraAlignOnReset),
+                    cameraZoomPinches = prefObj.optInt("cameraZoomPinches", currentPrefs.cameraZoomPinches).coerceIn(0, 4),
+                    walkSpeedMultiplier = prefObj.optDouble("walkSpeedMultiplier", currentPrefs.walkSpeedMultiplier.toDouble()).toFloat().coerceIn(0.75f, 1.40f),
+                    scheduleEnabled = prefObj.optBoolean("scheduleEnabled", currentPrefs.scheduleEnabled),
+                    scheduleStartHour = prefObj.optInt("scheduleStartHour", currentPrefs.scheduleStartHour).coerceIn(0, 23),
+                    scheduleStopHour = prefObj.optInt("scheduleStopHour", currentPrefs.scheduleStopHour).coerceIn(0, 23)
+                )
+            } else {
+                currentPrefs
+            }
+
+            Result.success(DecodedMacroBackup(cal, profile, world, prefs))
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    private fun pointJson(p: ScreenPoint) = JSONObject().apply {
+        put("x", p.x.toDouble())
+        put("y", p.y.toDouble())
+    }
+
+    private fun regionJson(r: ScreenRegion) = JSONObject().apply {
+        put("x", r.x.toDouble())
+        put("y", r.y.toDouble())
+        put("w", r.width.toDouble())
+        put("h", r.height.toDouble())
+    }
+
+    private fun readPoint(obj: JSONObject?, fallback: ScreenPoint): ScreenPoint {
+        if (obj == null) return fallback
+        return ScreenPoint(
+            x = obj.optDouble("x", fallback.x.toDouble()).toFloat(),
+            y = obj.optDouble("y", fallback.y.toDouble()).toFloat()
+        ).clamped()
+    }
+
+    private fun readRegion(obj: JSONObject?, fallback: ScreenRegion): ScreenRegion {
+        if (obj == null) return fallback
+        return ScreenRegion(
+            x = obj.optDouble("x", fallback.x.toDouble()).toFloat().coerceIn(0f, 0.95f),
+            y = obj.optDouble("y", fallback.y.toDouble()).toFloat().coerceIn(0f, 0.95f),
+            width = obj.optDouble("w", fallback.width.toDouble()).toFloat().coerceIn(0.05f, 0.90f),
+            height = obj.optDouble("h", fallback.height.toDouble()).toFloat().coerceIn(0.03f, 0.90f)
+        )
+    }
+}
