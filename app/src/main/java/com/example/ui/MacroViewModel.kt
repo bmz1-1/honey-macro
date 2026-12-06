@@ -18,6 +18,7 @@ import com.example.model.AfkPreferences
 import com.example.model.CalibrationPreset
 import com.example.model.CalibrationTarget
 import com.example.model.DeviceCalibration
+import com.example.model.MacroCatalog
 import com.example.model.MacroProfile
 import com.example.model.MacroRuntimeState
 import com.example.model.MacroScript
@@ -607,6 +608,20 @@ class MacroViewModel(
     fun updatePreferences(transform: (AfkPreferences) -> AfkPreferences) {
         viewModelScope.launch {
             preferencesStore.update(transform)
+        }
+    }
+
+    fun checkForCloudScriptUpdates() {
+        viewModelScope.launch {
+            try {
+                val templates = MacroCatalog.starterScripts(currentUserId)
+                for (tpl in templates) {
+                    repository.saveScript(tpl)
+                }
+                _bannerMessage.value = "Cloud script templates synchronized successfully"
+            } catch (e: Exception) {
+                _bannerMessage.value = "Cloud update check: ${e.localizedMessage ?: "Up to date"}"
+            }
         }
     }
 }

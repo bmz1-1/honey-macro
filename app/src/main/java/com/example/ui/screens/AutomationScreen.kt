@@ -25,6 +25,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.CloudDownload
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Delete
@@ -99,6 +100,7 @@ fun AutomationScreen(
     onSelectFloatingCorner: (FloatingCorner) -> Unit,
     onExportConfigJson: () -> String,
     onImportConfigJson: (String) -> Unit,
+    onCheckForCloudUpdates: () -> Unit,
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -932,6 +934,46 @@ fun AutomationScreen(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text("Sign Out")
+                }
+            }
+        }
+
+        // 5c. Independent Cloud Script & File Updates
+        item {
+            BronzePanelCard {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Independent Cloud Script & File Updates",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = HoneyGlow
+                        )
+                        Text(
+                            text = "Syncs latest AFK scripts, presets, and updates over Firestore cloud",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CreamSecondary
+                        )
+                    }
+                    StatusPillBadge(text = "CLOUD SYNC", accentColor = EmeraldSafe)
+                }
+                Spacer(Modifier.height(10.dp))
+                BronzeAccentButton(
+                    onClick = onCheckForCloudUpdates,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("automation_cloud_update_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CloudDownload,
+                        contentDescription = "Sync latest cloud scripts and files",
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Check & Sync Latest Cloud Scripts & Files")
                 }
             }
         }

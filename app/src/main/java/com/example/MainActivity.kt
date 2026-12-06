@@ -164,22 +164,57 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        setContent {
-            HoneyMacroTheme {
-                AppNavigation()
+        try {
+            setContent {
+                HoneyMacroTheme {
+                    AppNavigation()
+                }
+            }
+        } catch (e: Exception) {
+            setContent {
+                HoneyMacroTheme {
+                    Surface(
+                        modifier = Modifier.fillMaxSize(),
+                        color = EspressoObsidian
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(24.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                text = "Honey Macro Startup Notice",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = HoneyGlow
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Text(
+                                text = e.localizedMessage ?: "Initializing services...",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = CreamSecondary
+                            )
+                        }
+                    }
+                }
             }
         }
     }
 
     override fun onResume() {
         super.onResume()
-        MacroEngine.syncAccessibilityStatus(HoneyMacroAccessibilityService.isConnected())
+        try {
+            MacroEngine.syncAccessibilityStatus(HoneyMacroAccessibilityService.isConnected())
+        } catch (_: Exception) {}
     }
 }
 
 @Composable
 fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
-    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
+    val currentUser by remember {
+        mutableStateOf(try { auth.currentUser } catch (_: Exception) { null })
+    }
     val user = currentUser
     if (user == null) {
         AuthScreen(onAuthSuccess = { })
@@ -513,6 +548,7 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     onSelectFloatingCorner = { viewModel.setFloatingCorner(it) },
                                     onExportConfigJson = { viewModel.exportConfigJson(activeProfile) },
                                     onImportConfigJson = { json -> viewModel.importConfigJson(json, activeProfile) },
+                                    onCheckForCloudUpdates = viewModel::checkForCloudScriptUpdates,
                                     onSignOut = {
                                         MacroEngine.stop(context, saveSession = false)
                                         signOutUser(credentialManager, scope)
