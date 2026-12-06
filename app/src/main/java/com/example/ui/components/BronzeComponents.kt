@@ -69,24 +69,10 @@ import com.example.ui.theme.HoneyGlow
 import com.example.ui.theme.HoneyGold
 import com.example.ui.theme.JetBrainsMonoFamily
 
-val HoneycombShape: Shape = object : Shape {
-    override fun createOutline(
-        size: Size,
-        layoutDirection: LayoutDirection,
-        density: Density
-    ): Outline {
-        val path = Path().apply {
-            moveTo(size.width * 0.20f, 0f)
-            lineTo(size.width * 0.80f, 0f)
-            lineTo(size.width, size.height * 0.50f)
-            lineTo(size.width * 0.80f, size.height)
-            lineTo(size.width * 0.20f, size.height)
-            lineTo(0f, size.height * 0.50f)
-            close()
-        }
-        return Outline.Generic(path)
-    }
-}
+val CleanButtonShape = RoundedCornerShape(14.dp)
+val CleanCardShape = RoundedCornerShape(18.dp)
+val CleanChipShape = RoundedCornerShape(10.dp)
+val HoneycombShape: Shape = CleanButtonShape
 
 @Composable
 fun BronzePrimaryButton(
@@ -95,14 +81,14 @@ fun BronzePrimaryButton(
     enabled: Boolean = true,
     containerColor: Color = BronzeSubtleBg,
     contentColor: Color = HoneyGlow,
-    borderWidth: Dp = 1.75.dp,
+    borderWidth: Dp = 1.dp,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
     content: @Composable RowScope.() -> Unit
 ) {
     Button(
         onClick = onClick,
         enabled = enabled,
-        shape = HoneycombShape,
+        shape = CleanButtonShape,
         border = BorderStroke(borderWidth, BronzeOutlineBrush),
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
@@ -129,8 +115,7 @@ fun BronzeAccentButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        shape = HoneycombShape,
-        border = BorderStroke(2.dp, BronzeOutlineBrush),
+        shape = CleanButtonShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = accentColor,
             contentColor = contentColor,
@@ -156,8 +141,8 @@ fun BronzeOutlinedButton(
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        shape = HoneycombShape,
-        border = BorderStroke(1.5.dp, BronzeOutlineBrush),
+        shape = CleanButtonShape,
+        border = BorderStroke(1.dp, BronzeDark.copy(alpha = 0.7f)),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = containerColor,
             contentColor = contentColor
@@ -177,7 +162,7 @@ fun BronzeChipButton(
     icon: ImageVector? = null,
     testTag: String? = null
 ) {
-    val shape = HoneycombShape
+    val shape = CleanChipShape
     val bg = if (selected) BronzeSubtleBg else EspressoCard
     val borderColor = if (selected) BronzeOutlineBrush else Brush.linearGradient(listOf(BronzeDark, BronzePrimary.copy(alpha = 0.55f)))
     Row(
@@ -188,7 +173,7 @@ fun BronzeChipButton(
             .minimumInteractiveComponentSize()
             .clip(shape)
             .background(bg)
-            .border(if (selected) 1.75.dp else 1.dp, borderColor, shape)
+            .border(if (selected) 1.5.dp else 1.dp, borderColor, shape)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
