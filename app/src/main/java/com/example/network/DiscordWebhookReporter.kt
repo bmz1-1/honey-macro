@@ -38,7 +38,7 @@ object DiscordWebhookReporter {
                 readTimeout = 7000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json; charset=utf-8")
-                setRequestProperty("User-Agent", "HoneyMacro-Android/1.0")
+                setRequestProperty("User-Agent", "HoneyMacro-Android/2.00")
             }
 
             val embedFields = JSONArray().apply {
