@@ -50,7 +50,12 @@ object MacroScriptParser {
 
         scriptBody.lines().forEachIndexed { idx, rawLine ->
             val lineNum = idx + 1
-            val trimmed = rawLine.trim().trimEnd(';')
+            val trimmed = rawLine
+                .substringBefore("//")
+                .substringBefore("#")
+                .trim()
+                .trimEnd(';')
+                .trim()
             if (trimmed.isEmpty() || trimmed.startsWith("#") || trimmed.startsWith("//")) {
                 return@forEachIndexed
             }

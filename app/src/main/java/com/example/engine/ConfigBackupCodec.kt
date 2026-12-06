@@ -141,7 +141,10 @@ object ConfigBackupCodec {
                 currentCal.copy(
                     preset = preset,
                     joystickCenter = readPoint(calObj.optJSONObject("joy"), currentCal.joystickCenter),
-                    joystickRadiusFraction = calObj.optDouble("joyRadius", currentCal.joystickRadiusFraction.toDouble()).toFloat().coerceIn(0.05f, 0.22f),
+                    joystickRadiusFraction = finiteFloat(
+                        calObj.optDouble("joyRadius", currentCal.joystickRadiusFraction.toDouble()),
+                        currentCal.joystickRadiusFraction
+                    ).coerceIn(0.05f, 0.22f),
                     digButton = readPoint(calObj.optJSONObject("dig"), currentCal.digButton),
                     jumpButton = readPoint(calObj.optJSONObject("jump"), currentCal.jumpButton),
                     sprinklerButton = readPoint(calObj.optJSONObject("sprinkler"), currentCal.sprinklerButton),
@@ -165,19 +168,19 @@ object ConfigBackupCodec {
             val profile = if (pObj != null) {
                 currentProfile.copy(
                     name = pObj.optString("name", currentProfile.name).take(50),
-                    targetField = pObj.optString("targetField", currentProfile.targetField),
+                    targetField = pObj.optString("targetField", currentProfile.targetField).take(40).ifBlank { currentProfile.targetField },
                     fieldRotationEnabled = pObj.optBoolean("fieldRotationEnabled", currentProfile.fieldRotationEnabled),
-                    rotationFields = pObj.optString("rotationFields", currentProfile.rotationFields),
+                    rotationFields = pObj.optString("rotationFields", currentProfile.rotationFields).take(280),
                     rotationMinutesPerField = pObj.optLong("rotationMinutesPerField", currentProfile.rotationMinutesPerField).coerceIn(3L, 120L),
-                    gatherPattern = pObj.optString("gatherPattern", currentProfile.gatherPattern),
+                    gatherPattern = pObj.optString("gatherPattern", currentProfile.gatherPattern).take(24).ifBlank { "CORNER_SNAKE" },
                     autoQuestsEnabled = pObj.optBoolean("autoQuestsEnabled", currentProfile.autoQuestsEnabled),
-                    questGivers = pObj.optString("questGivers", currentProfile.questGivers),
+                    questGivers = pObj.optString("questGivers", currentProfile.questGivers).take(200),
                     autoTokenPickupEnabled = pObj.optBoolean("autoTokenPickupEnabled", currentProfile.autoTokenPickupEnabled),
-                    tokenPriority = pObj.optString("tokenPriority", currentProfile.tokenPriority),
+                    tokenPriority = pObj.optString("tokenPriority", currentProfile.tokenPriority).take(30).ifBlank { "LINK_AND_ABILITY" },
                     autoHiveUpgradeEnabled = pObj.optBoolean("autoHiveUpgradeEnabled", currentProfile.autoHiveUpgradeEnabled),
-                    hiveUpgradeStrategy = pObj.optString("hiveUpgradeStrategy", currentProfile.hiveUpgradeStrategy),
+                    hiveUpgradeStrategy = pObj.optString("hiveUpgradeStrategy", currentProfile.hiveUpgradeStrategy).take(30).ifBlank { "BALANCED_SLOTS" },
                     autoGearUpgradeEnabled = pObj.optBoolean("autoGearUpgradeEnabled", currentProfile.autoGearUpgradeEnabled),
-                    gearTargetTier = pObj.optString("gearTargetTier", currentProfile.gearTargetTier),
+                    gearTargetTier = pObj.optString("gearTargetTier", currentProfile.gearTargetTier).take(40).ifBlank { "PETAL_WAND" },
                     antiBanEnabled = pObj.optBoolean("antiBanEnabled", currentProfile.antiBanEnabled),
                     jitterPercent = pObj.optLong("jitterPercent", currentProfile.jitterPercent).coerceIn(0L, 40L),
                     bezierCurvePaths = pObj.optBoolean("bezierCurvePaths", currentProfile.bezierCurvePaths),
@@ -226,7 +229,7 @@ object ConfigBackupCodec {
                     floatingTapEnabled = prefObj.optBoolean("floatingTapEnabled", currentPrefs.floatingTapEnabled),
                     oledNightDimmer = prefObj.optBoolean("oledNightDimmer", currentPrefs.oledNightDimmer),
                     thermalGuardEnabled = prefObj.optBoolean("thermalGuardEnabled", currentPrefs.thermalGuardEnabled),
-                    maxTempCelsius = prefObj.optDouble("maxTempCelsius", currentPrefs.maxTempCelsius.toDouble()).toFloat().coerceIn(35f, 50f),
+                    maxTempCelsius = finiteFloat(prefObj.optDouble("maxTempCelsius", currentPrefs.maxTempCelsius.toDouble()), currentPrefs.maxTempCelsius).coerceIn(35f, 50f),
                     autoSaveSessionOnStop = prefObj.optBoolean("autoSaveSessionOnStop", currentPrefs.autoSaveSessionOnStop),
                     hapticFeedbackEnabled = prefObj.optBoolean("hapticFeedbackEnabled", currentPrefs.hapticFeedbackEnabled),
                     audioAlertsEnabled = prefObj.optBoolean("audioAlertsEnabled", currentPrefs.audioAlertsEnabled),
@@ -238,7 +241,7 @@ object ConfigBackupCodec {
                     maxSessionMinutes = prefObj.optInt("maxSessionMinutes", currentPrefs.maxSessionMinutes).coerceIn(0, 1440),
                     cameraAlignOnReset = prefObj.optBoolean("cameraAlignOnReset", currentPrefs.cameraAlignOnReset),
                     cameraZoomPinches = prefObj.optInt("cameraZoomPinches", currentPrefs.cameraZoomPinches).coerceIn(0, 4),
-                    walkSpeedMultiplier = prefObj.optDouble("walkSpeedMultiplier", currentPrefs.walkSpeedMultiplier.toDouble()).toFloat().coerceIn(0.75f, 1.40f),
+                    walkSpeedMultiplier = finiteFloat(prefObj.optDouble("walkSpeedMultiplier", currentPrefs.walkSpeedMultiplier.toDouble()), currentPrefs.walkSpeedMultiplier).coerceIn(0.75f, 1.40f),
                     scheduleEnabled = prefObj.optBoolean("scheduleEnabled", currentPrefs.scheduleEnabled),
                     scheduleStartHour = prefObj.optInt("scheduleStartHour", currentPrefs.scheduleStartHour).coerceIn(0, 23),
                     scheduleStopHour = prefObj.optInt("scheduleStopHour", currentPrefs.scheduleStopHour).coerceIn(0, 23)
@@ -268,18 +271,21 @@ object ConfigBackupCodec {
     private fun readPoint(obj: JSONObject?, fallback: ScreenPoint): ScreenPoint {
         if (obj == null) return fallback
         return ScreenPoint(
-            x = obj.optDouble("x", fallback.x.toDouble()).toFloat(),
-            y = obj.optDouble("y", fallback.y.toDouble()).toFloat()
+            x = finiteFloat(obj.optDouble("x", fallback.x.toDouble()), fallback.x),
+            y = finiteFloat(obj.optDouble("y", fallback.y.toDouble()), fallback.y)
         ).clamped()
     }
 
     private fun readRegion(obj: JSONObject?, fallback: ScreenRegion): ScreenRegion {
         if (obj == null) return fallback
         return ScreenRegion(
-            x = obj.optDouble("x", fallback.x.toDouble()).toFloat().coerceIn(0f, 0.95f),
-            y = obj.optDouble("y", fallback.y.toDouble()).toFloat().coerceIn(0f, 0.95f),
-            width = obj.optDouble("w", fallback.width.toDouble()).toFloat().coerceIn(0.05f, 0.90f),
-            height = obj.optDouble("h", fallback.height.toDouble()).toFloat().coerceIn(0.03f, 0.90f)
+            x = finiteFloat(obj.optDouble("x", fallback.x.toDouble()), fallback.x).coerceIn(0f, 0.95f),
+            y = finiteFloat(obj.optDouble("y", fallback.y.toDouble()), fallback.y).coerceIn(0f, 0.95f),
+            width = finiteFloat(obj.optDouble("w", fallback.width.toDouble()), fallback.width).coerceIn(0.05f, 0.90f),
+            height = finiteFloat(obj.optDouble("h", fallback.height.toDouble()), fallback.height).coerceIn(0.03f, 0.90f)
         )
     }
+
+    private fun finiteFloat(value: Double, fallback: Float): Float =
+        value.takeIf { it.isFinite() }?.toFloat() ?: fallback
 }

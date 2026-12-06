@@ -164,40 +164,19 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
-        try {
+        val auth = try {
+            Firebase.auth
+        } catch (_: IllegalStateException) {
             setContent {
                 HoneyMacroTheme {
-                    AppNavigation()
+                    FirebaseConfigurationNotice()
                 }
             }
-        } catch (e: Exception) {
-            setContent {
-                HoneyMacroTheme {
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = EspressoObsidian
-                    ) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(24.dp),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally
-                        ) {
-                            Text(
-                                text = "Honey Macro Startup Notice",
-                                style = MaterialTheme.typography.titleLarge,
-                                color = HoneyGlow
-                            )
-                            Spacer(Modifier.height(8.dp))
-                            Text(
-                                text = e.localizedMessage ?: "Initializing services...",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = CreamSecondary
-                            )
-                        }
-                    }
-                }
+            return
+        }
+        setContent {
+            HoneyMacroTheme {
+                AppNavigation(auth)
             }
         }
     }
@@ -211,10 +190,36 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable
-fun AppNavigation(auth: FirebaseAuth = Firebase.auth) {
-    val currentUser by remember {
-        mutableStateOf(try { auth.currentUser } catch (_: Exception) { null })
+private fun FirebaseConfigurationNotice() {
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = EspressoObsidian
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "Firebase configuration required",
+                style = MaterialTheme.typography.titleLarge,
+                color = HoneyGlow
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = "Add the Firebase configuration file app/google-services.json and rebuild.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = CreamSecondary
+            )
+        }
     }
+}
+
+@Composable
+fun AppNavigation(auth: FirebaseAuth) {
+    val currentUser by auth.authStateFlow().collectAsStateWithLifecycle(initialValue = auth.currentUser)
     val user = currentUser
     if (user == null) {
         AuthScreen(onAuthSuccess = { })

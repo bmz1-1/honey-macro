@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.rounded.AccessibilityNew
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CloudDownload
@@ -607,7 +608,7 @@ fun AutomationScreen(
                 )
                 SettingSwitchRow(
                     title = "Thermal Guard",
-                    subtitle = "Monitors battery temp (${String.format("%.1f", runtimeState.batteryTempC)}°C / ${afkPreferences.maxTempCelsius.toInt()}°C limit)",
+                    subtitle = "Monitors battery temp (${String.format(Locale.US, "%.1f", runtimeState.batteryTempC)}°C / ${afkPreferences.maxTempCelsius.toInt()}°C limit)",
                     checked = afkPreferences.thermalGuardEnabled,
                     onCheckedChange = { enabled ->
                         onUpdatePreferences { it.copy(thermalGuardEnabled = enabled) }
@@ -852,7 +853,7 @@ fun AutomationScreen(
                         .testTag("automation_test_webhook_button")
                 ) {
                     Icon(
-                        imageVector = Icons.Rounded.Send,
+                        imageVector = Icons.AutoMirrored.Rounded.Send,
                         contentDescription = "Send test Discord webhook",
                         tint = HoneyGlow,
                         modifier = Modifier.size(16.dp)

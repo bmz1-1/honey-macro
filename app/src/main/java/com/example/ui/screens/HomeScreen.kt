@@ -98,6 +98,7 @@ import com.example.ui.theme.HoneyGlow
 import com.example.ui.theme.HoneyGold
 import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.VioletScript
+import java.util.Locale
 
 @Composable
 fun HomeScreen(
@@ -412,7 +413,7 @@ fun HomeScreen(
                             ""
                         }
                         Text(
-                            text = "$etaText • Bat ${runtimeState.batteryPercent}% (${String.format("%.1f", runtimeState.batteryTempC)}°C)$limitText",
+                            text = "$etaText • Bat ${runtimeState.batteryPercent}% (${String.format(Locale.US, "%.1f", runtimeState.batteryTempC)}°C)$limitText",
                             fontFamily = JetBrainsMonoFamily,
                             style = MaterialTheme.typography.labelSmall,
                             color = CyanDrift
@@ -669,13 +670,13 @@ fun HomeScreen(
                             color = HoneyGlow
                         )
                         Text(
-                            text = "Vector: (${String.format("%.1f", runtimeState.driftOffsetX)}, ${String.format("%.1f", runtimeState.driftOffsetY)}) • Fixes: ${runtimeState.driftCorrections}",
+                            text = "Vector: (${String.format(Locale.US, "%.1f", runtimeState.driftOffsetX)}, ${String.format(Locale.US, "%.1f", runtimeState.driftOffsetY)}) • Fixes: ${runtimeState.driftCorrections}",
                             fontFamily = JetBrainsMonoFamily,
                             style = MaterialTheme.typography.labelSmall,
                             color = CyanDrift
                         )
                         Text(
-                            text = "Ping: ${runtimeState.watchdogPingMs}ms • Reconnects: ${runtimeState.reconnectCount} • Temp: ${String.format("%.1f", runtimeState.batteryTempC)}°C",
+                            text = "Ping: ${runtimeState.watchdogPingMs}ms • Reconnects: ${runtimeState.reconnectCount} • Temp: ${String.format(Locale.US, "%.1f", runtimeState.batteryTempC)}°C",
                             fontFamily = JetBrainsMonoFamily,
                             style = MaterialTheme.typography.labelSmall,
                             color = CreamSecondary
