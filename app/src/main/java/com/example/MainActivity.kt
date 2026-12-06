@@ -367,8 +367,8 @@ fun HoneyMacroMainShell(currentUserId: String) {
                         containerColor = EspressoSurface,
                         windowInsets = WindowInsets.navigationBars,
                         modifier = Modifier.border(
-                            width = 1.dp,
-                            color = BronzeDark.copy(alpha = 0.7f),
+                            width = 1.5.dp,
+                            brush = BronzeOutlineBrush,
                             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
                         )
                     ) {

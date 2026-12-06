@@ -34,9 +34,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -45,7 +48,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.BronzeBright
 import com.example.ui.theme.BronzeDark
@@ -64,6 +69,25 @@ import com.example.ui.theme.HoneyGlow
 import com.example.ui.theme.HoneyGold
 import com.example.ui.theme.JetBrainsMonoFamily
 
+val HoneycombShape: Shape = object : Shape {
+    override fun createOutline(
+        size: Size,
+        layoutDirection: LayoutDirection,
+        density: Density
+    ): Outline {
+        val path = Path().apply {
+            moveTo(size.width * 0.20f, 0f)
+            lineTo(size.width * 0.80f, 0f)
+            lineTo(size.width, size.height * 0.50f)
+            lineTo(size.width * 0.80f, size.height)
+            lineTo(size.width * 0.20f, size.height)
+            lineTo(0f, size.height * 0.50f)
+            close()
+        }
+        return Outline.Generic(path)
+    }
+}
+
 @Composable
 fun BronzePrimaryButton(
     onClick: () -> Unit,
@@ -78,7 +102,7 @@ fun BronzePrimaryButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(14.dp),
+        shape = HoneycombShape,
         border = BorderStroke(borderWidth, BronzeOutlineBrush),
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
@@ -105,7 +129,7 @@ fun BronzeAccentButton(
     Button(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(14.dp),
+        shape = HoneycombShape,
         border = BorderStroke(2.dp, BronzeOutlineBrush),
         colors = ButtonDefaults.buttonColors(
             containerColor = accentColor,
@@ -132,7 +156,7 @@ fun BronzeOutlinedButton(
     OutlinedButton(
         onClick = onClick,
         enabled = enabled,
-        shape = RoundedCornerShape(14.dp),
+        shape = HoneycombShape,
         border = BorderStroke(1.5.dp, BronzeOutlineBrush),
         colors = ButtonDefaults.outlinedButtonColors(
             containerColor = containerColor,
@@ -153,7 +177,7 @@ fun BronzeChipButton(
     icon: ImageVector? = null,
     testTag: String? = null
 ) {
-    val shape = RoundedCornerShape(12.dp)
+    val shape = HoneycombShape
     val bg = if (selected) BronzeSubtleBg else EspressoCard
     val borderColor = if (selected) BronzeOutlineBrush else Brush.linearGradient(listOf(BronzeDark, BronzePrimary.copy(alpha = 0.55f)))
     Row(
@@ -199,7 +223,7 @@ fun BronzeIconActionButton(
 ) {
     Surface(
         onClick = onClick,
-        shape = CircleShape,
+        shape = HoneycombShape,
         color = containerColor,
         border = BorderStroke(1.5.dp, BronzeOutlineBrush),
         modifier = modifier

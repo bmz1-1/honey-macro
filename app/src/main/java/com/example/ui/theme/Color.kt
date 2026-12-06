@@ -32,9 +32,10 @@ val VioletScript = Color(0xFFC084FC)
 val BronzeOutlineBrush = Brush.linearGradient(
     colors = listOf(
         BronzeBright,
+        HoneyGold,
+        HoneyGlow,
         BronzePrimary,
-        BronzeRich,
-        BronzeBright
+        HoneyGold
     )
 )
 
