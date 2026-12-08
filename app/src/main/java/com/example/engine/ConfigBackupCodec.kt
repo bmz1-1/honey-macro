@@ -45,6 +45,7 @@ object ConfigBackupCodec {
             put("bagRegion", regionJson(calibration.backpackBarRegion))
             put("honeyRegion", regionJson(calibration.honeyCounterRegion))
             put("questRegion", regionJson(calibration.questTrackerRegion))
+            put("promptRegion", regionJson(calibration.promptButtonRegion))
             put("reconnRegion", regionJson(calibration.reconnectDialogRegion))
             put("playRegion", regionJson(calibration.playAreaRegion))
         })
@@ -78,16 +79,23 @@ object ConfigBackupCodec {
         root.put("world", JSONObject().apply {
             put("autoConvertEnabled", world.autoConvertEnabled)
             put("bagConvertThresholdPercent", world.bagConvertThresholdPercent)
+            put("backpackOcrTextMode", world.backpackOcrTextMode)
             put("autoSprinklerEnabled", world.autoSprinklerEnabled)
             put("sprinklerType", world.sprinklerType)
+            put("sprinklerAnchorLockEnabled", world.sprinklerAnchorLockEnabled)
+            put("dynamicHeatmapEnabled", world.dynamicHeatmapEnabled)
             put("autoPathingEnabled", world.autoPathingEnabled)
             put("followQuestOcrField", world.followQuestOcrField)
             put("autoItemsEnabled", world.autoItemsEnabled)
+            put("smartBuffSyncEnabled", world.smartBuffSyncEnabled)
             put("megaBoostEnabled", world.megaBoostEnabled)
             put("holdOnSproutOrPuff", world.holdOnSproutOrPuff)
+            put("puffshroomChainEnabled", world.puffshroomChainEnabled)
+            put("viciousNightHuntEnabled", world.viciousNightHuntEnabled)
             put("memoryMatchEnabled", world.memoryMatchEnabled)
             put("stumpSnailParkMode", world.stumpSnailParkMode)
             put("balloonBlessingCheckEnabled", world.balloonBlessingCheckEnabled)
+            put("balloonBlessingDecayGuardEnabled", world.balloonBlessingDecayGuardEnabled)
             put("windShrineEnabled", world.windShrineEnabled)
             put("windShrineItem", world.windShrineItem)
             put("stickerStackEnabled", world.stickerStackEnabled)
@@ -119,6 +127,19 @@ object ConfigBackupCodec {
             put("scheduleEnabled", prefs.scheduleEnabled)
             put("scheduleStartHour", prefs.scheduleStartHour)
             put("scheduleStopHour", prefs.scheduleStopHour)
+            put("hiveSlot", prefs.hiveSlot)
+            put("safeJellyRollEnabled", prefs.safeJellyRollEnabled)
+            put("jellyHotbarSlot", prefs.jellyHotbarSlot)
+            put("maxJellyPerPass", prefs.maxJellyPerPass)
+            put("frozenWatchdogEnabled", prefs.frozenWatchdogEnabled)
+            put("chatAlertEnabled", prefs.chatAlertEnabled)
+            put("pauseOnChatMention", prefs.pauseOnChatMention)
+            put("chatWatchKeyword", prefs.chatWatchKeyword)
+            put("amuletOcrGuardEnabled", prefs.amuletOcrGuardEnabled)
+            put("roboCardScannerEnabled", prefs.roboCardScannerEnabled)
+            put("feedTreatHotbarSlot", prefs.feedTreatHotbarSlot)
+            put("neonberryHotbarSlot", prefs.neonberryHotbarSlot)
+            put("bitterberryHotbarSlot", prefs.bitterberryHotbarSlot)
         })
 
         return root.toString(2)
@@ -157,6 +178,7 @@ object ConfigBackupCodec {
                     backpackBarRegion = readRegion(calObj.optJSONObject("bagRegion"), currentCal.backpackBarRegion),
                     honeyCounterRegion = readRegion(calObj.optJSONObject("honeyRegion"), currentCal.honeyCounterRegion),
                     questTrackerRegion = readRegion(calObj.optJSONObject("questRegion"), currentCal.questTrackerRegion),
+                    promptButtonRegion = readRegion(calObj.optJSONObject("promptRegion"), currentCal.promptButtonRegion),
                     reconnectDialogRegion = readRegion(calObj.optJSONObject("reconnRegion"), currentCal.reconnectDialogRegion),
                     playAreaRegion = readRegion(calObj.optJSONObject("playRegion"), currentCal.playAreaRegion)
                 )
@@ -200,16 +222,23 @@ object ConfigBackupCodec {
                 currentWorld.copy(
                     autoConvertEnabled = wObj.optBoolean("autoConvertEnabled", currentWorld.autoConvertEnabled),
                     bagConvertThresholdPercent = wObj.optInt("bagConvertThresholdPercent", currentWorld.bagConvertThresholdPercent).coerceIn(60, 100),
+                    backpackOcrTextMode = wObj.optBoolean("backpackOcrTextMode", currentWorld.backpackOcrTextMode),
                     autoSprinklerEnabled = wObj.optBoolean("autoSprinklerEnabled", currentWorld.autoSprinklerEnabled),
                     sprinklerType = wObj.optString("sprinklerType", currentWorld.sprinklerType),
+                    sprinklerAnchorLockEnabled = wObj.optBoolean("sprinklerAnchorLockEnabled", currentWorld.sprinklerAnchorLockEnabled),
+                    dynamicHeatmapEnabled = wObj.optBoolean("dynamicHeatmapEnabled", currentWorld.dynamicHeatmapEnabled),
                     autoPathingEnabled = wObj.optBoolean("autoPathingEnabled", currentWorld.autoPathingEnabled),
                     followQuestOcrField = wObj.optBoolean("followQuestOcrField", currentWorld.followQuestOcrField),
                     autoItemsEnabled = wObj.optBoolean("autoItemsEnabled", currentWorld.autoItemsEnabled),
+                    smartBuffSyncEnabled = wObj.optBoolean("smartBuffSyncEnabled", currentWorld.smartBuffSyncEnabled),
                     megaBoostEnabled = wObj.optBoolean("megaBoostEnabled", currentWorld.megaBoostEnabled),
                     holdOnSproutOrPuff = wObj.optBoolean("holdOnSproutOrPuff", currentWorld.holdOnSproutOrPuff),
+                    puffshroomChainEnabled = wObj.optBoolean("puffshroomChainEnabled", currentWorld.puffshroomChainEnabled),
+                    viciousNightHuntEnabled = wObj.optBoolean("viciousNightHuntEnabled", currentWorld.viciousNightHuntEnabled),
                     memoryMatchEnabled = wObj.optBoolean("memoryMatchEnabled", currentWorld.memoryMatchEnabled),
                     stumpSnailParkMode = wObj.optBoolean("stumpSnailParkMode", currentWorld.stumpSnailParkMode),
                     balloonBlessingCheckEnabled = wObj.optBoolean("balloonBlessingCheckEnabled", currentWorld.balloonBlessingCheckEnabled),
+                    balloonBlessingDecayGuardEnabled = wObj.optBoolean("balloonBlessingDecayGuardEnabled", currentWorld.balloonBlessingDecayGuardEnabled),
                     windShrineEnabled = wObj.optBoolean("windShrineEnabled", currentWorld.windShrineEnabled),
                     windShrineItem = wObj.optString("windShrineItem", currentWorld.windShrineItem),
                     stickerStackEnabled = wObj.optBoolean("stickerStackEnabled", currentWorld.stickerStackEnabled),
@@ -244,7 +273,20 @@ object ConfigBackupCodec {
                     walkSpeedMultiplier = finiteFloat(prefObj.optDouble("walkSpeedMultiplier", currentPrefs.walkSpeedMultiplier.toDouble()), currentPrefs.walkSpeedMultiplier).coerceIn(0.75f, 1.40f),
                     scheduleEnabled = prefObj.optBoolean("scheduleEnabled", currentPrefs.scheduleEnabled),
                     scheduleStartHour = prefObj.optInt("scheduleStartHour", currentPrefs.scheduleStartHour).coerceIn(0, 23),
-                    scheduleStopHour = prefObj.optInt("scheduleStopHour", currentPrefs.scheduleStopHour).coerceIn(0, 23)
+                    scheduleStopHour = prefObj.optInt("scheduleStopHour", currentPrefs.scheduleStopHour).coerceIn(0, 23),
+                    hiveSlot = prefObj.optInt("hiveSlot", currentPrefs.hiveSlot).coerceIn(1, 6),
+                    safeJellyRollEnabled = prefObj.optBoolean("safeJellyRollEnabled", currentPrefs.safeJellyRollEnabled),
+                    jellyHotbarSlot = prefObj.optInt("jellyHotbarSlot", currentPrefs.jellyHotbarSlot).coerceIn(1, 7),
+                    maxJellyPerPass = prefObj.optInt("maxJellyPerPass", currentPrefs.maxJellyPerPass).coerceIn(5, 150),
+                    frozenWatchdogEnabled = prefObj.optBoolean("frozenWatchdogEnabled", currentPrefs.frozenWatchdogEnabled),
+                    chatAlertEnabled = prefObj.optBoolean("chatAlertEnabled", currentPrefs.chatAlertEnabled),
+                    pauseOnChatMention = prefObj.optBoolean("pauseOnChatMention", currentPrefs.pauseOnChatMention),
+                    chatWatchKeyword = prefObj.optString("chatWatchKeyword", currentPrefs.chatWatchKeyword).take(40),
+                    amuletOcrGuardEnabled = prefObj.optBoolean("amuletOcrGuardEnabled", currentPrefs.amuletOcrGuardEnabled),
+                    roboCardScannerEnabled = prefObj.optBoolean("roboCardScannerEnabled", currentPrefs.roboCardScannerEnabled),
+                    feedTreatHotbarSlot = prefObj.optInt("feedTreatHotbarSlot", currentPrefs.feedTreatHotbarSlot).coerceIn(1, 7),
+                    neonberryHotbarSlot = prefObj.optInt("neonberryHotbarSlot", currentPrefs.neonberryHotbarSlot).coerceIn(1, 7),
+                    bitterberryHotbarSlot = prefObj.optInt("bitterberryHotbarSlot", currentPrefs.bitterberryHotbarSlot).coerceIn(1, 7)
                 )
             } else {
                 currentPrefs

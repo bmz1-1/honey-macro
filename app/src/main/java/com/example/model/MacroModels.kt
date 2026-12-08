@@ -149,6 +149,14 @@ data class MacroRuntimeState(
     val boostRemainingSeconds: Long = 0L,
     val rotationRemainingSeconds: Long = 0L,
     val stumpSnailActive: Boolean = false,
+    val nightHuntActive: Boolean = false,
+    val pathRecordingTarget: String = "",
+    val pathRecordingLegCount: Int = 0,
+    val customRecordedRouteCount: Int = 0,
+    val hottestQuadrant: String = "CENTER",
+    val activeBoostOcrLabel: String = "",
+    val amuletOcrHint: String = "",
+    val roboCardHint: String = "",
     val estimatedTimeToGoalSec: Long = 0L,
     val remainingSessionLimitSec: Long = 0L,
     val discordMessagesSent: Int = 0,
@@ -185,7 +193,20 @@ data class AfkPreferences(
     val walkSpeedMultiplier: Float = 1.0f,
     val scheduleEnabled: Boolean = false,
     val scheduleStartHour: Int = 22,
-    val scheduleStopHour: Int = 7
+    val scheduleStopHour: Int = 7,
+    val hiveSlot: Int = 3,
+    val safeJellyRollEnabled: Boolean = false,
+    val jellyHotbarSlot: Int = 1,
+    val maxJellyPerPass: Int = 35,
+    val frozenWatchdogEnabled: Boolean = true,
+    val chatAlertEnabled: Boolean = true,
+    val pauseOnChatMention: Boolean = false,
+    val chatWatchKeyword: String = "",
+    val amuletOcrGuardEnabled: Boolean = true,
+    val roboCardScannerEnabled: Boolean = true,
+    val feedTreatHotbarSlot: Int = 3,
+    val neonberryHotbarSlot: Int = 4,
+    val bitterberryHotbarSlot: Int = 5
 )
 
 data class ScriptTemplateItem(
@@ -244,12 +265,289 @@ object MacroCatalog {
         "GUMMY_BALLER" to "Gummy Baller / Endgame White"
     )
 
+    val questGivers = listOf(
+        "Black Bear",
+        "Brown Bear",
+        "Mother Bear",
+        "Panda Bear",
+        "Science Bear",
+        "Polar Bear",
+        "Bucko Bee",
+        "Riley Bee",
+        "Dapper Bear",
+        "Spirit Bear",
+        "Onett",
+        "Gummy Bear",
+        "Robo Bear",
+        "Bee Bear",
+        "Stick Bug",
+        "Bubble Bee Man"
+    )
+
     val scriptCategories = listOf(
         "GATHER_LOOP",
         "QUEST_RUNNER",
         "HIVE_UPGRADE",
         "BOSS_TIMER",
         "CUSTOM"
+    )
+
+    data class HiveBuildGuide(
+        val buildLabel: String,
+        val summary: String,
+        val keyKeepers: List<String>,
+        val avoidTips: String
+    )
+
+    private val blueKeepers = listOf(
+        "Buoyant", "Tadpole", "Fuzzy", "Diamond", "Frosty", "Bubble", "Ninja",
+        "Music", "Commander", "Looker", "Bumble", "Cool", "Shocked", "Hasty",
+        "Tabby", "Gummy", "Festive", "Vicious", "Cobalt", "Bear", "Digital"
+    )
+
+    private val redKeepers = listOf(
+        "Spicy", "Precise", "Vector", "Fuzzy", "Shy", "Riley", "Demon",
+        "Rage", "Carpenter", "Music", "Commander", "Rad", "Brave",
+        "Tabby", "Gummy", "Festive", "Vicious", "Crimson", "Digital"
+    )
+
+    private val mixedKeepers = listOf(
+        "Buoyant", "Tadpole", "Spicy", "Precise", "Vector", "Fuzzy",
+        "Carpenter", "Music", "Baby", "Commander", "Looker", "Hasty",
+        "Tabby", "Gummy", "Festive", "Photon", "Windy", "Digital"
+    )
+
+    private val mythicOnlyKeepers = listOf(
+        "Buoyant", "Tadpole", "Spicy", "Precise", "Vector", "Fuzzy", "Mythic"
+    )
+
+    fun detectHiveBuildType(profile: MacroProfile): String {
+        val nameLower = profile.name.lowercase()
+        val field = profile.targetField
+        val blueFields = setOf("Pine Tree Forest", "Blue Flower Field", "Bamboo Field", "Stump Field")
+        val redFields = setOf("Pepper Patch", "Rose Field", "Strawberry Field", "Mushroom Field")
+        return when {
+            profile.gearTargetTier == "TIDE_POPPER" || nameLower.contains("blue") || field in blueFields -> "BLUE"
+            profile.gearTargetTier == "DARK_SCYTHE" || nameLower.contains("red") || field in redFields -> "RED"
+            else -> "MIXED"
+        }
+    }
+
+    fun hiveBuildGuide(profile: MacroProfile): HiveBuildGuide = when (detectHiveBuildType(profile)) {
+        "BLUE" -> HiveBuildGuide(
+            buildLabel = "Blue Hive Build",
+            summary = "Target 16-18 Buoyant + 10-12 Tadpole, plus 1 Gifted each of Frosty, Bubble, Ninja, Diamond, Music, Commander, Looker, Bumble, Cool, and Event bees (Tabby, Gummy, Festive, Vicious, Bear).",
+            keyKeepers = blueKeepers,
+            avoidTips = "Until Supreme Star Amulet (Pop Star), keep 1x Gifted Frosty & Bubble for blue bomb/bubble synergy and never roll over Gifted Events."
+        )
+        "RED" -> HiveBuildGuide(
+            buildLabel = "Red Hive Build",
+            summary = "Target 10-12 Precise + 9-11 Spicy + 3-4 Vector + 1-2 Fuzzy, plus Gifted Shy, Riley, Rage, Carpenter, Music, Commander, and Red Events.",
+            keyKeepers = redKeepers,
+            avoidTips = "Prioritize Gifted Spicy/Precise/Vector synergy (Scorching + Saw SSA) before cutting mixed utility bees."
+        )
+        else -> HiveBuildGuide(
+            buildLabel = "Mixed / Quest Build",
+            summary = "Keep 1 of every Gifted bee type for Star Amulet progress (35-40 Gifted types), plus balanced Carpenters, Music, Baby, and Event bees.",
+            keyKeepers = mixedKeepers,
+            avoidTips = "Do not go single-color until you finish Spirit Bear / Black Bear / Science Bear main questlines and unlock SSA."
+        )
+    }
+
+    fun targetKeepersForStrategy(profile: MacroProfile): Set<String> {
+        val guide = hiveBuildGuide(profile)
+        return when (profile.hiveUpgradeStrategy) {
+            "MYTHIC_HUNT" -> (mythicOnlyKeepers + "Gifted").toSet()
+            "EVENT_BEES_FIRST" -> (guide.keyKeepers + listOf("Gifted", "Mythic")).toSet()
+            else -> (guide.keyKeepers + listOf("Gifted", "Mythic")).toSet()
+        }
+    }
+
+    fun targetMutationsForBuild(profile: MacroProfile): Set<String> = when (detectHiveBuildType(profile)) {
+        "BLUE" -> setOf("convert", "bar", "ability", "gather")
+        "RED" -> setOf("attack", "bar", "ability", "gather", "convert")
+        else -> setOf("convert", "ability", "gather", "bar", "attack")
+    }
+
+    fun recommendRoboCard(rawText: String, profile: MacroProfile): String {
+        val lower = rawText.lowercase()
+        val build = detectHiveBuildType(profile)
+        return when {
+            build == "BLUE" && (lower.contains("blue") || lower.contains("bubble") || lower.contains("capacity")) ->
+                "Robo OCR: Pick BLUE / Capacity card"
+            build == "RED" && (lower.contains("red") || lower.contains("flame") || lower.contains("attack") || lower.contains("crit")) ->
+                "Robo OCR: Pick RED / Attack / Crit card"
+            lower.contains("ability") || lower.contains("pollen") || lower.contains("convert") ->
+                "Robo OCR: Pick Bee Ability / Convert card"
+            else -> "Robo OCR: Upgrade cards visible ($build priority)"
+        }
+    }
+
+    fun evaluateAmuletText(rawText: String, profile: MacroProfile): String {
+        val lower = rawText.lowercase()
+        val build = detectHiveBuildType(profile)
+        val hasPop = lower.contains("pop star")
+        val hasShower = lower.contains("star shower") || lower.contains("guiding")
+        val hasScorch = lower.contains("scorching")
+        val hasSaw = lower.contains("star saw")
+        return when {
+            build == "BLUE" && hasPop && hasShower -> "SSA KEEP: Double Passive (Pop + Shower)!"
+            build == "BLUE" && hasPop -> "SSA Blue Match: Pop Star detected"
+            build == "RED" && hasScorch && hasSaw -> "SSA KEEP: Double Passive (Scorch + Saw)!"
+            build == "RED" && (hasScorch || hasSaw) -> "SSA Red Match detected"
+            lower.contains("pop star") || lower.contains("scorching") || lower.contains("gummy star") ->
+                "Amulet Passive Spotted — verify stats before Keep/Replace"
+            else -> ""
+        }
+    }
+
+    data class HivePreset(
+        val id: String,
+        val title: String,
+        val subtitle: String,
+        val profileName: String,
+        val targetField: String,
+        val fieldRotationEnabled: Boolean,
+        val rotationFields: String,
+        val rotationMinutesPerField: Long,
+        val gatherPattern: String,
+        val autoQuestsEnabled: Boolean,
+        val questGivers: String,
+        val autoTokenPickupEnabled: Boolean,
+        val tokenPriority: String,
+        val autoHiveUpgradeEnabled: Boolean,
+        val hiveUpgradeStrategy: String,
+        val autoGearUpgradeEnabled: Boolean,
+        val gearTargetTier: String,
+        val jitterPercent: Long,
+        val microBreakMinutes: Long,
+        val driftSensitivity: Long,
+        val recalibrateEveryLoops: Long,
+        val bagConvertThresholdPercent: Int,
+        val sprinklerType: String,
+        val balloonBlessingCheckEnabled: Boolean,
+        val windShrineItem: String,
+        val blenderRecipe: String,
+        val walkSpeedMultiplier: Float
+    )
+
+    val hivePresets = listOf(
+        HivePreset(
+            id = "mid_early_blue",
+            title = "Mid-Early Blue",
+            subtitle = "Pine Tree • Diamond Drencher • Bucko/Polar",
+            profileName = "Mid-Early Blue Hive",
+            targetField = "Pine Tree Forest",
+            fieldRotationEnabled = false,
+            rotationFields = "Pine Tree Forest,Blue Flower Field,Bamboo Field",
+            rotationMinutesPerField = 20L,
+            gatherPattern = "CORNER_SNAKE",
+            autoQuestsEnabled = true,
+            questGivers = "Black Bear,Polar Bear,Bucko Bee,Spirit Bear",
+            autoTokenPickupEnabled = true,
+            tokenPriority = "LINK_AND_ABILITY",
+            autoHiveUpgradeEnabled = true,
+            hiveUpgradeStrategy = "BALANCED_SLOTS",
+            autoGearUpgradeEnabled = true,
+            gearTargetTier = "PETAL_WAND",
+            jitterPercent = 18L,
+            microBreakMinutes = 25L,
+            driftSensitivity = 86L,
+            recalibrateEveryLoops = 6L,
+            bagConvertThresholdPercent = 95,
+            sprinklerType = "Diamond Drencher",
+            balloonBlessingCheckEnabled = true,
+            windShrineItem = "Field Dice",
+            blenderRecipe = "Blue Extract",
+            walkSpeedMultiplier = 1.0f
+        ),
+        HivePreset(
+            id = "endgame_blue",
+            title = "Endgame Blue",
+            subtitle = "Pine Tree • Supreme Saturator • Tide Popper",
+            profileName = "Endgame Blue Hive",
+            targetField = "Pine Tree Forest",
+            fieldRotationEnabled = false,
+            rotationFields = "Pine Tree Forest,Stump Field,Bamboo Field",
+            rotationMinutesPerField = 30L,
+            gatherPattern = "CORNER_SNAKE",
+            autoQuestsEnabled = false,
+            questGivers = "Bucko Bee,Polar Bear",
+            autoTokenPickupEnabled = true,
+            tokenPriority = "LINK_AND_ABILITY",
+            autoHiveUpgradeEnabled = false,
+            hiveUpgradeStrategy = "MYTHIC_HUNT",
+            autoGearUpgradeEnabled = false,
+            gearTargetTier = "TIDE_POPPER",
+            jitterPercent = 16L,
+            microBreakMinutes = 30L,
+            driftSensitivity = 90L,
+            recalibrateEveryLoops = 5L,
+            bagConvertThresholdPercent = 96,
+            sprinklerType = "Supreme Saturator",
+            balloonBlessingCheckEnabled = true,
+            windShrineItem = "Cloud Vial",
+            blenderRecipe = "Blue Extract",
+            walkSpeedMultiplier = 1.15f
+        ),
+        HivePreset(
+            id = "red_pepper",
+            title = "Red Hive",
+            subtitle = "Pepper Patch • Bowtie • Dark Scythe",
+            profileName = "Red Pepper Hive",
+            targetField = "Pepper Patch",
+            fieldRotationEnabled = false,
+            rotationFields = "Pepper Patch,Rose Field,Strawberry Field",
+            rotationMinutesPerField = 20L,
+            gatherPattern = "BOWTIE_DRIFT",
+            autoQuestsEnabled = true,
+            questGivers = "Riley Bee,Polar Bear,Black Bear",
+            autoTokenPickupEnabled = true,
+            tokenPriority = "MYTHIC_PRIORITY",
+            autoHiveUpgradeEnabled = false,
+            hiveUpgradeStrategy = "EVENT_BEES_FIRST",
+            autoGearUpgradeEnabled = true,
+            gearTargetTier = "DARK_SCYTHE",
+            jitterPercent = 20L,
+            microBreakMinutes = 20L,
+            driftSensitivity = 88L,
+            recalibrateEveryLoops = 5L,
+            bagConvertThresholdPercent = 94,
+            sprinklerType = "Supreme Saturator",
+            balloonBlessingCheckEnabled = false,
+            windShrineItem = "Field Dice",
+            blenderRecipe = "Red Extract",
+            walkSpeedMultiplier = 1.1f
+        ),
+        HivePreset(
+            id = "quest_mixed",
+            title = "Quest Grinder",
+            subtitle = "Field Rotation • All Tokens • Bear Quests",
+            profileName = "Quest & Nectar Mixed",
+            targetField = "Mountain Top Field",
+            fieldRotationEnabled = true,
+            rotationFields = "Mountain Top Field,Pine Tree Forest,Pineapple Patch,Rose Field",
+            rotationMinutesPerField = 12L,
+            gatherPattern = "DIAMOND_SWEEP",
+            autoQuestsEnabled = true,
+            questGivers = "Black Bear,Polar Bear,Bucko Bee,Riley Bee,Spirit Bear",
+            autoTokenPickupEnabled = true,
+            tokenPriority = "ALL_TOKENS",
+            autoHiveUpgradeEnabled = true,
+            hiveUpgradeStrategy = "BALANCED_SLOTS",
+            autoGearUpgradeEnabled = true,
+            gearTargetTier = "PETAL_WAND",
+            jitterPercent = 18L,
+            microBreakMinutes = 25L,
+            driftSensitivity = 82L,
+            recalibrateEveryLoops = 6L,
+            bagConvertThresholdPercent = 92,
+            sprinklerType = "Diamond Drencher",
+            balloonBlessingCheckEnabled = true,
+            windShrineItem = "Cloud Vial",
+            blenderRecipe = "Enzymes",
+            walkSpeedMultiplier = 1.0f
+        )
     )
 
     fun starterProfiles(userId: String): List<MacroProfile> = listOf(
@@ -362,6 +660,27 @@ object MacroCatalog {
     )
 
     val scriptTemplates = listOf(
+        ScriptTemplateItem(
+            title = "Mid-Early Blue Full Auto",
+            category = "GATHER_LOOP",
+            description = "Pine Tree Diamond Drencher loop with Camera Align, Vision convert, Wealth Clock, Field Dice shrine, and Blue Extract blend.",
+            scriptBody = """
+                RECONNECT_CHECK COOLDOWN=15s;
+                CAMERA_ALIGN PINCHES=2;
+                CLAIM_WORLD ID=wealth;
+                CLAIM_WORLD ID=blue_boost;
+                MOVE_TO FIELD=PineTree BEZIER=true;
+                PLACE_SPRINKLER TYPE=DiamondDrencher;
+                PATTERN CORNER_SNAKE JITTER=18%;
+                COLLECT_TOKENS PRIORITY=LINK_AND_ABILITY;
+                CHECK_VISION;
+                CONVERT_HIVE;
+                WIND_SHRINE ITEM=FieldDice;
+                BLEND RECIPE=BlueExtract;
+                DRIFT_CHECK SENSITIVITY=86 ANCHOR=CORNER_NW;
+                ANTI_BAN_BREAK EVERY=25m;
+            """.trimIndent()
+        ),
         ScriptTemplateItem(
             title = "Pine 4x Mega Boost",
             category = "GATHER_LOOP",

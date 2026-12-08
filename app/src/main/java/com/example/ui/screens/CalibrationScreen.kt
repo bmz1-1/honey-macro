@@ -8,6 +8,8 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -24,10 +26,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.RestartAlt
 import androidx.compose.material.icons.rounded.TouchApp
 import androidx.compose.material.icons.rounded.Visibility
@@ -52,9 +56,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.engine.PathStep
 import com.example.model.CalibrationPreset
 import com.example.model.CalibrationTarget
 import com.example.model.DeviceCalibration
+import com.example.model.MacroCatalog
 import com.example.model.ScreenPoint
 import com.example.model.ScreenRegion
 import com.example.model.VisionTelemetryState
@@ -82,18 +88,26 @@ import com.example.ui.theme.VioletScript
 import java.util.Locale
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun CalibrationScreen(
     calibration: DeviceCalibration,
     visionState: VisionTelemetryState,
+    liveOverlayActive: Boolean = false,
+    customRoutes: Map<String, List<PathStep>> = emptyMap(),
     onUpdateCalibration: (DeviceCalibration) -> Unit,
     onApplyPreset: (CalibrationPreset) -> Unit,
     onToggleVisionProjection: () -> Unit,
+    onToggleLiveOverlay: () -> Unit = {},
     onTestTarget: (CalibrationTarget) -> Unit,
+    onStartPathRecording: (String) -> Unit = {},
+    onClearCustomRoute: (String) -> Unit = {},
     onNavigateBack: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var selectedTarget by remember { mutableStateOf(CalibrationTarget.JOYSTICK) }
+    var showRegionTargets by remember { mutableStateOf(false) }
+    var selectedRecordTarget by remember { mutableStateOf(MacroCatalog.fields.first()) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -201,6 +215,41 @@ fun CalibrationScreen(
                     color = if (visionState.questCompleteDetected) EmeraldSafe else CreamSecondary
                 )
 
+                if (visionState.projectionActive) {
+                    Spacer(Modifier.height(6.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        StatusPillBadge(
+                            text = if (visionState.nightDetected) "NIGHT SKY" else "DAY SKY",
+                            accentColor = if (visionState.nightDetected) VioletScript else HoneyGold
+                        )
+                        StatusPillBadge(
+                            text = "HEAT ${visionState.hottestPlayQuadrant}",
+                            accentColor = CyanDrift
+                        )
+                        if (visionState.backpackOcrFractionText.isNotBlank()) {
+                            StatusPillBadge(
+                                text = visionState.backpackOcrFractionText,
+                                accentColor = HoneyGlow
+                            )
+                        }
+                        if (visionState.activeBoostDetected && visionState.activeBoostLabel.isNotBlank()) {
+                            StatusPillBadge(
+                                text = visionState.activeBoostLabel,
+                                accentColor = EmeraldSafe
+                            )
+                        }
+                        if (visionState.screenFrozenSeconds >= 10) {
+                            StatusPillBadge(
+                                text = "STILL ${visionState.screenFrozenSeconds}s",
+                                accentColor = if (visionState.screenFrozenDetected) CoralAlert else HoneyGold
+                            )
+                        }
+                    }
+                }
+
                 Spacer(Modifier.height(10.dp))
 
                 BronzeAccentButton(
@@ -218,6 +267,27 @@ fun CalibrationScreen(
                     Spacer(Modifier.width(6.dp))
                     Text(
                         if (visionState.projectionActive) "Stop Screen Vision" else "Enable Screen Vision (MediaProjection)"
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                BronzeOutlinedButton(
+                    onClick = onToggleLiveOverlay,
+                    contentColor = if (liveOverlayActive) CyanDrift else CreamPrimary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("calibration_live_overlay_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CenterFocusStrong,
+                        contentDescription = "Toggle live calibration HUD overlay over Roblox",
+                        tint = if (liveOverlayActive) CyanDrift else HoneyGlow,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (liveOverlayActive) "Hide Live HUD Overlay Over Roblox" else "Show Live HUD Overlay Over Roblox"
                     )
                 }
             }
@@ -276,14 +346,47 @@ fun CalibrationScreen(
                 )
                 Spacer(Modifier.height(10.dp))
 
-                // Target selector chips
+                // Category switch: Touch Controls vs OCR & Vision Boxes
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    CalibrationTarget.entries.forEach { target ->
+                    BronzeChipButton(
+                        label = "Touch Controls",
+                        selected = !showRegionTargets,
+                        onClick = {
+                            showRegionTargets = false
+                            if (selectedTarget.isRegion) {
+                                selectedTarget = CalibrationTarget.JOYSTICK
+                            }
+                        },
+                        testTag = "cal_group_touch",
+                        modifier = Modifier.weight(1f)
+                    )
+                    BronzeChipButton(
+                        label = "OCR & Vision Boxes",
+                        selected = showRegionTargets,
+                        onClick = {
+                            showRegionTargets = true
+                            if (!selectedTarget.isRegion) {
+                                selectedTarget = CalibrationTarget.BACKPACK_BAR
+                            }
+                        },
+                        testTag = "cal_group_ocr",
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+
+                // Filtered target selector chips
+                val visibleTargets = CalibrationTarget.entries.filter { it.isRegion == showRegionTargets }
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    visibleTargets.forEach { target ->
                         BronzeChipButton(
                             label = target.label,
                             selected = selectedTarget == target,
@@ -352,6 +455,7 @@ fun CalibrationScreen(
                         drawRegionBox(calibration.backpackBarRegion, HoneyGold, selectedTarget == CalibrationTarget.BACKPACK_BAR)
                         drawRegionBox(calibration.honeyCounterRegion, EmeraldSafe, selectedTarget == CalibrationTarget.HONEY_OCR)
                         drawRegionBox(calibration.questTrackerRegion, VioletScript, selectedTarget == CalibrationTarget.QUEST_OCR)
+                        drawRegionBox(calibration.promptButtonRegion, HoneyGlow, selectedTarget == CalibrationTarget.PROMPT_OCR)
                         drawRegionBox(calibration.reconnectDialogRegion, CoralAlert, selectedTarget == CalibrationTarget.RECONNECT_OCR)
 
                         // Joystick Ring
@@ -538,6 +642,7 @@ fun CalibrationScreen(
                         CalibrationTarget.BACKPACK_BAR -> calibration.backpackBarRegion
                         CalibrationTarget.HONEY_OCR -> calibration.honeyCounterRegion
                         CalibrationTarget.QUEST_OCR -> calibration.questTrackerRegion
+                        CalibrationTarget.PROMPT_OCR -> calibration.promptButtonRegion
                         CalibrationTarget.RECONNECT_OCR -> calibration.reconnectDialogRegion
                         else -> calibration.playAreaRegion
                     }
@@ -579,6 +684,92 @@ fun CalibrationScreen(
                 }
             }
         }
+
+        // 4. Live Path Recorder (Walk Once Over Roblox)
+        item {
+            val allRecordTargets = remember {
+                MacroCatalog.fields + MacroCatalog.questGivers
+            }
+            val savedSteps = customRoutes[selectedRecordTarget]
+            BronzePanelCard(highlighted = !savedSteps.isNullOrEmpty()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Live Path Recorder (Walk Once)",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = HoneyGlow
+                        )
+                        Text(
+                            text = "Records real joystick legs over Roblox & overrides built-in routes (${customRoutes.size} saved)",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CreamSecondary
+                        )
+                    }
+                    StatusPillBadge(
+                        text = if (savedSteps != null) "${savedSteps.size} LEGS" else "DEFAULT",
+                        accentColor = if (savedSteps != null) EmeraldSafe else CreamMuted
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                ) {
+                    allRecordTargets.forEach { target ->
+                        val hasCustom = !customRoutes[target].isNullOrEmpty()
+                        BronzeChipButton(
+                            label = if (hasCustom) "★ $target" else target,
+                            selected = selectedRecordTarget == target,
+                            onClick = { selectedRecordTarget = target },
+                            testTag = "recorder_target_${target.lowercase().replace(" ", "_")}"
+                        )
+                    }
+                }
+
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    BronzeAccentButton(
+                        onClick = { onStartPathRecording(selectedRecordTarget) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("calibration_record_path_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.PlayArrow,
+                            contentDescription = "Launch path recorder overlay over Roblox",
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(Modifier.width(4.dp))
+                        Text("Record Over Roblox")
+                    }
+                    if (!savedSteps.isNullOrEmpty()) {
+                        BronzeOutlinedButton(
+                            onClick = { onClearCustomRoute(selectedRecordTarget) },
+                            contentColor = CoralAlert,
+                            modifier = Modifier.testTag("calibration_clear_route_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Delete,
+                                contentDescription = "Clear recorded custom route",
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("Clear")
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -606,6 +797,7 @@ private fun nudgeTarget(
         CalibrationTarget.BACKPACK_BAR -> cal.copy(backpackBarRegion = moveRegion(cal.backpackBarRegion))
         CalibrationTarget.HONEY_OCR -> cal.copy(honeyCounterRegion = moveRegion(cal.honeyCounterRegion))
         CalibrationTarget.QUEST_OCR -> cal.copy(questTrackerRegion = moveRegion(cal.questTrackerRegion))
+        CalibrationTarget.PROMPT_OCR -> cal.copy(promptButtonRegion = moveRegion(cal.promptButtonRegion))
         CalibrationTarget.RECONNECT_OCR -> cal.copy(reconnectDialogRegion = moveRegion(cal.reconnectDialogRegion))
         CalibrationTarget.PLAY_AREA -> cal.copy(playAreaRegion = moveRegion(cal.playAreaRegion))
     }
@@ -631,6 +823,7 @@ private fun updateRegionSize(
         CalibrationTarget.BACKPACK_BAR -> cal.copy(backpackBarRegion = resize(cal.backpackBarRegion))
         CalibrationTarget.HONEY_OCR -> cal.copy(honeyCounterRegion = resize(cal.honeyCounterRegion))
         CalibrationTarget.QUEST_OCR -> cal.copy(questTrackerRegion = resize(cal.questTrackerRegion))
+        CalibrationTarget.PROMPT_OCR -> cal.copy(promptButtonRegion = resize(cal.promptButtonRegion))
         CalibrationTarget.RECONNECT_OCR -> cal.copy(reconnectDialogRegion = resize(cal.reconnectDialogRegion))
         CalibrationTarget.PLAY_AREA -> cal.copy(playAreaRegion = resize(cal.playAreaRegion))
         else -> cal
@@ -653,6 +846,7 @@ private fun resetTargetToPreset(cal: DeviceCalibration, target: CalibrationTarge
         CalibrationTarget.BACKPACK_BAR -> cal.copy(backpackBarRegion = def.backpackBarRegion)
         CalibrationTarget.HONEY_OCR -> cal.copy(honeyCounterRegion = def.honeyCounterRegion)
         CalibrationTarget.QUEST_OCR -> cal.copy(questTrackerRegion = def.questTrackerRegion)
+        CalibrationTarget.PROMPT_OCR -> cal.copy(promptButtonRegion = def.promptButtonRegion)
         CalibrationTarget.RECONNECT_OCR -> cal.copy(reconnectDialogRegion = def.reconnectDialogRegion)
         CalibrationTarget.PLAY_AREA -> cal.copy(playAreaRegion = def.playAreaRegion)
     }
@@ -684,6 +878,7 @@ private fun applyTapToTarget(
         CalibrationTarget.BACKPACK_BAR -> cal.copy(backpackBarRegion = centerRegion(cal.backpackBarRegion))
         CalibrationTarget.HONEY_OCR -> cal.copy(honeyCounterRegion = centerRegion(cal.honeyCounterRegion))
         CalibrationTarget.QUEST_OCR -> cal.copy(questTrackerRegion = centerRegion(cal.questTrackerRegion))
+        CalibrationTarget.PROMPT_OCR -> cal.copy(promptButtonRegion = centerRegion(cal.promptButtonRegion))
         CalibrationTarget.RECONNECT_OCR -> cal.copy(reconnectDialogRegion = centerRegion(cal.reconnectDialogRegion))
         CalibrationTarget.PLAY_AREA -> cal.copy(playAreaRegion = centerRegion(cal.playAreaRegion))
     }
@@ -706,6 +901,7 @@ private fun describeTarget(cal: DeviceCalibration, target: CalibrationTarget): S
         CalibrationTarget.BACKPACK_BAR -> fmtReg(cal.backpackBarRegion)
         CalibrationTarget.HONEY_OCR -> fmtReg(cal.honeyCounterRegion)
         CalibrationTarget.QUEST_OCR -> fmtReg(cal.questTrackerRegion)
+        CalibrationTarget.PROMPT_OCR -> fmtReg(cal.promptButtonRegion)
         CalibrationTarget.RECONNECT_OCR -> fmtReg(cal.reconnectDialogRegion)
         CalibrationTarget.PLAY_AREA -> fmtReg(cal.playAreaRegion)
     }

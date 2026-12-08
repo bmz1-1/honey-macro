@@ -34,6 +34,7 @@ enum class CalibrationTarget(val label: String, val isRegion: Boolean = false) {
     BACKPACK_BAR("Backpack Meter", isRegion = true),
     HONEY_OCR("Honey Counter OCR", isRegion = true),
     QUEST_OCR("Quest OCR Box", isRegion = true),
+    PROMPT_OCR("Prompt [E] Box", isRegion = true),
     RECONNECT_OCR("Reconnect OCR Box", isRegion = true),
     PLAY_AREA("Play Scan Area", isRegion = true)
 }
@@ -54,6 +55,7 @@ data class DeviceCalibration(
     val backpackBarRegion: ScreenRegion = ScreenRegion(0.38f, 0.03f, 0.24f, 0.05f),
     val honeyCounterRegion: ScreenRegion = ScreenRegion(0.24f, 0.008f, 0.22f, 0.045f),
     val questTrackerRegion: ScreenRegion = ScreenRegion(0.02f, 0.14f, 0.28f, 0.28f),
+    val promptButtonRegion: ScreenRegion = ScreenRegion(0.32f, 0.08f, 0.36f, 0.16f),
     val reconnectDialogRegion: ScreenRegion = ScreenRegion(0.28f, 0.30f, 0.44f, 0.38f),
     val playAreaRegion: ScreenRegion = ScreenRegion(0.18f, 0.20f, 0.64f, 0.58f)
 ) {
@@ -85,6 +87,7 @@ data class DeviceCalibration(
                 backpackBarRegion = ScreenRegion(0.30f, 0.03f, 0.40f, 0.04f),
                 honeyCounterRegion = ScreenRegion(0.16f, 0.01f, 0.36f, 0.045f),
                 questTrackerRegion = ScreenRegion(0.03f, 0.12f, 0.42f, 0.22f),
+                promptButtonRegion = ScreenRegion(0.26f, 0.09f, 0.48f, 0.14f),
                 reconnectDialogRegion = ScreenRegion(0.14f, 0.34f, 0.72f, 0.32f),
                 playAreaRegion = ScreenRegion(0.10f, 0.22f, 0.80f, 0.48f)
             )
@@ -104,6 +107,7 @@ data class DeviceCalibration(
                 backpackBarRegion = ScreenRegion(0.40f, 0.025f, 0.20f, 0.04f),
                 honeyCounterRegion = ScreenRegion(0.26f, 0.008f, 0.18f, 0.04f),
                 questTrackerRegion = ScreenRegion(0.02f, 0.12f, 0.24f, 0.24f),
+                promptButtonRegion = ScreenRegion(0.35f, 0.07f, 0.30f, 0.14f),
                 reconnectDialogRegion = ScreenRegion(0.32f, 0.32f, 0.36f, 0.34f),
                 playAreaRegion = ScreenRegion(0.16f, 0.18f, 0.68f, 0.60f)
             )
@@ -114,6 +118,8 @@ data class DeviceCalibration(
 data class VisionTelemetryState(
     val projectionActive: Boolean = false,
     val backpackFillPercent: Int = 0,
+    val backpackOcrFractionText: String = "",
+    val backpackOcrFillPercent: Int? = null,
     val honeyCounterOcrRaw: String = "",
     val honeyTotalFromOcr: Long? = null,
     val honeyOcrRateActive: Boolean = false,
@@ -128,6 +134,23 @@ data class VisionTelemetryState(
     val opticalDriftVectorY: Float = 0f,
     val sproutOrPuffDetected: Boolean = false,
     val rareEventLabel: String = "",
+    val puffshroomNextField: String? = null,
+    val hiveRollBeeDetected: String = "",
+    val hiveRollIsGifted: Boolean = false,
+    val promptActionDetected: String = "",
+    val nightDetected: Boolean = false,
+    val sprinklerAnchorNormalized: ScreenPoint? = null,
+    val hottestPlayQuadrant: String = "CENTER",
+    val screenFrozenSeconds: Int = 0,
+    val screenFrozenDetected: Boolean = false,
+    val activeBoostDetected: Boolean = false,
+    val activeBoostLabel: String = "",
+    val chatMentionDetected: Boolean = false,
+    val chatAlertSnippet: String = "",
+    val becameGiftedDetected: Boolean = false,
+    val mutationDetected: String = "",
+    val amuletRollRecommendation: String = "",
+    val roboUpgradeRecommendation: String = "",
     val lastFrameProcessedMs: Long = 0L
 )
 
@@ -187,17 +210,24 @@ data class NectarLevelItem(
 data class WorldAutomationState(
     val autoConvertEnabled: Boolean = true,
     val bagConvertThresholdPercent: Int = 95,
+    val backpackOcrTextMode: Boolean = false,
     val autoSprinklerEnabled: Boolean = true,
     val sprinklerType: String = "Supreme Saturator",
+    val sprinklerAnchorLockEnabled: Boolean = true,
+    val dynamicHeatmapEnabled: Boolean = true,
     val autoPathingEnabled: Boolean = true,
     val followQuestOcrField: Boolean = true,
     val autoItemsEnabled: Boolean = true,
+    val smartBuffSyncEnabled: Boolean = true,
     val megaBoostEnabled: Boolean = false,
     val holdOnSproutOrPuff: Boolean = true,
+    val puffshroomChainEnabled: Boolean = true,
+    val viciousNightHuntEnabled: Boolean = true,
     val memoryMatchEnabled: Boolean = true,
     val memoryMatchCooldownRemainingSec: Long = 3600L,
     val stumpSnailParkMode: Boolean = false,
     val balloonBlessingCheckEnabled: Boolean = true,
+    val balloonBlessingDecayGuardEnabled: Boolean = true,
     val windShrineEnabled: Boolean = false,
     val windShrineItem: String = "Cloud Vial",
     val windShrineCooldownRemainingSec: Long = 3600L,

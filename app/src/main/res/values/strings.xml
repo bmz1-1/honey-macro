@@ -9,4 +9,7 @@
     <string name="floating_pill_resume">Resume</string>
     <string name="floating_pill_stop">Stop</string>
     <string name="quick_tile_label">Honey Macro</string>
+    <string name="widget_description">Live honey rate, bag fill, and quick pause/stop controls</string>
+    <string name="widget_pause_resume">Pause / Resume</string>
+    <string name="widget_stop">Stop</string>
 </resources>

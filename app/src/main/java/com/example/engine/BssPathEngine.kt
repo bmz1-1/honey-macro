@@ -12,6 +12,23 @@ data class PathStep(
 
 object BssPathEngine {
 
+    @Volatile
+    var customRoutes: Map<String, List<PathStep>> = emptyMap()
+
+    val viciousFieldOrder = listOf(
+        "Pepper Patch",
+        "Mountain Top Field",
+        "Cactus Field",
+        "Rose Field",
+        "Spider Field",
+        "Clover Field"
+    )
+
+    fun resolveRoute(targetKey: String, defaultRoute: List<PathStep>, hiveSlot: Int): List<PathStep> {
+        val custom = customRoutes[targetKey]?.takeIf { it.isNotEmpty() }
+        return applyHiveSlotOffset(hiveSlot, custom ?: defaultRoute)
+    }
+
     /**
      * Calibrated virtual-thumbstick walk recipes from Hive -> Target Field.
      * Angles follow standard screen coordinates: 0° = Right, -90° = Forward/Up, 90° = Back/Down, 180° = Left.
@@ -268,10 +285,130 @@ object BssPathEngine {
         PathStep(90f, 220L, jump = false, label = "Snail center nudge S")
     )
 
+    /**
+     * Adjusts the first hive exit step based on claimed Hive Slot (1 = left end .. 6 = right end)
+     * so Red Cannon, 10-Bee stairs, and HQ paths align consistently regardless of spawn pad.
+     */
+    fun applyHiveSlotOffset(hiveSlot: Int, route: List<PathStep>): List<PathStep> {
+        if (route.isEmpty()) return route
+        val clamped = hiveSlot.coerceIn(1, 6)
+        val deltaFromCenter = 3.5f - clamped
+        val offsetMs = (kotlin.math.abs(deltaFromCenter) * 260f).toLong().coerceIn(0L, 700L)
+        if (offsetMs < 150L) return route
+        val angle = if (deltaFromCenter > 0f) 0f else 180f // East if left of center, West if right
+        val offsetStep = PathStep(
+            angleDeg = angle,
+            durationMs = offsetMs,
+            jump = false,
+            label = "Center from Hive Slot #$clamped"
+        )
+        return listOf(offsetStep) + route
+    }
+
+    fun hiveToQuestGiverPath(giver: String): List<PathStep> = when (giver.trim().lowercase()) {
+        "black bear" -> listOf(
+            PathStep(-90f, 1050L, label = "Walk across starter plaza toward Black Bear"),
+            PathStep(-120f, 650L, label = "Stand on Black Bear quest pad")
+        )
+        "brown bear" -> listOf(
+            PathStep(-90f, 1050L, label = "Exit hive toward Clover incline"),
+            PathStep(28f, 1300L, jump = true, label = "Approach Brown Bear near Clover Field")
+        )
+        "mother bear" -> listOf(
+            PathStep(-90f, 1050L, label = "Walk toward Sunflower / Starter Shop"),
+            PathStep(165f, 1200L, label = "Stand by Mother Bear near Sunflower")
+        )
+        "panda bear" -> listOf(
+            PathStep(-90f, 1100L, label = "Walk toward 5-Bee Brave Bee gate"),
+            PathStep(25f, 1450L, jump = true, label = "Climb onto Panda Bear platform")
+        )
+        "science bear" -> listOf(
+            PathStep(-90f, 950L, label = "Leave hive toward Red Cannon / 10-Bee ramp"),
+            PathStep(-115f, 1550L, jump = true, label = "Climb to Science Bear deck above Pineapple")
+        )
+        "polar bear" -> listOf(
+            PathStep(-90f, 950L, label = "Leave hive toward Red Cannon"),
+            PathStep(-35f, 1450L, jump = true, label = "Ride Red Cannon toward 15-Bee zone"),
+            PathStep(-55f, 1250L, jump = true, label = "Climb up to Polar Bear pot")
+        )
+        "bucko bee", "bucko" -> listOf(
+            PathStep(-90f, 1000L, label = "Walk toward Blue HQ"),
+            PathStep(-150f, 1650L, jump = true, label = "Enter Blue HQ to talk to Bucko Bee")
+        )
+        "riley bee", "riley" -> listOf(
+            PathStep(-90f, 1000L, label = "Walk toward Red HQ"),
+            PathStep(38f, 1650L, jump = true, label = "Enter Red HQ to talk to Riley Bee")
+        )
+        "dapper bear" -> listOf(
+            PathStep(-90f, 1050L, label = "Leave hive toward Stump / 10-Bee shop"),
+            PathStep(125f, 1550L, jump = true, label = "Enter Dapper Bear shop near Stump")
+        )
+        "spirit bear" -> listOf(
+            PathStep(-90f, 950L, label = "Leave hive toward 35-Bee Wind zone"),
+            PathStep(18f, 1650L, jump = true, label = "Ascend 35-Bee ramp to Spirit Bear")
+        )
+        "onett" -> listOf(
+            PathStep(-90f, 950L, label = "Leave hive toward 30-Bee Onett area"),
+            PathStep(-40f, 1850L, jump = true, label = "Climb onto Onett's Star Journey pad")
+        )
+        "gummy bear" -> listOf(
+            PathStep(-90f, 950L, label = "Leave hive toward Gummy Lair ramp"),
+            PathStep(15f, 1500L, jump = true, label = "Approach Gummy Bear inside Gummy Lair")
+        )
+        "robo bear" -> listOf(
+            PathStep(-90f, 950L, label = "Leave hive toward 30-Bee Robo Challenge area"),
+            PathStep(28f, 1750L, jump = true, label = "Walk to Robo Bear terminal")
+        )
+        "bee bear" -> listOf(
+            PathStep(-90f, 900L, label = "Walk out of hive pad toward Beesmas Bee Bear")
+        )
+        "stick bug" -> listOf(
+            PathStep(-90f, 950L, label = "Walk past Mushroom toward Clover giant mushroom"),
+            PathStep(35f, 1650L, jump = true, label = "Climb giant mushroom to Stick Bug")
+        )
+        "bubble bee man", "bbm" -> listOf(
+            PathStep(-90f, 950L, label = "Climb 30-Bee Onett / BBM chimney route"),
+            PathStep(-42f, 1950L, jump = true, label = "Approach Bubble Bee Man")
+        )
+        else -> listOf(
+            PathStep(-90f, 1050L, label = "Walk from Hive toward $giver")
+        )
+    }
+
     fun matchingBoosterIdForField(fieldName: String): String = when (fieldName) {
         "Pine Tree Forest", "Bamboo Field", "Blue Flower Field", "Stump Field" -> "blue_boost"
         "Pepper Patch", "Rose Field", "Strawberry Field", "Mushroom Field" -> "red_boost"
         else -> "wealth"
+    }
+
+    /**
+     * Resolves DSL shorthand names like "PineTree", "PepperPatch", "MountainTop" to canonical field names.
+     */
+    fun resolveFieldName(raw: String): String {
+        val cleaned = raw.trim().replace("_", "").replace(" ", "").lowercase()
+        if (cleaned.isEmpty()) return "Pine Tree Forest"
+        return when (cleaned) {
+            "pinetree", "pinetreeforest", "pine" -> "Pine Tree Forest"
+            "pepper", "pepperpatch" -> "Pepper Patch"
+            "coconut", "coconutfield", "coco" -> "Coconut Field"
+            "rose", "rosefield" -> "Rose Field"
+            "mountaintop", "mountaintopfield", "mtop" -> "Mountain Top Field"
+            "pumpkin", "pumpkinpatch" -> "Pumpkin Patch"
+            "pineapple", "pineapplepatch" -> "Pineapple Patch"
+            "cactus", "cactusfield" -> "Cactus Field"
+            "spider", "spiderfield" -> "Spider Field"
+            "bamboo", "bamboofield" -> "Bamboo Field"
+            "strawberry", "strawberryfield", "straw" -> "Strawberry Field"
+            "blueflower", "blueflowerfield", "blue" -> "Blue Flower Field"
+            "clover", "cloverfield" -> "Clover Field"
+            "mushroom", "mushroomfield", "shroom" -> "Mushroom Field"
+            "sunflower", "sunflowerfield", "sun" -> "Sunflower Field"
+            "dandelion", "dandelionfield", "dand" -> "Dandelion Field"
+            "stump", "stumpfield" -> "Stump Field"
+            else -> com.example.model.MacroCatalog.fields.firstOrNull {
+                it.replace(" ", "").lowercase().contains(cleaned)
+            } ?: raw.trim()
+        }
     }
 
     /**
@@ -281,5 +418,13 @@ object BssPathEngine {
         val dx = point.x - 0.5f
         val dy = point.y - 0.5f
         return Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
+    }
+
+    fun quadrantBiasAngle(quadrant: String): Float? = when (quadrant) {
+        "NW" -> -135f
+        "NE" -> -45f
+        "SE" -> 45f
+        "SW" -> 135f
+        else -> null
     }
 }

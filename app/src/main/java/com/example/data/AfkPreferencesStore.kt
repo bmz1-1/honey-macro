@@ -43,6 +43,19 @@ class AfkPreferencesStore(private val context: Context) {
         val SCHEDULE_ENABLED = booleanPreferencesKey("schedule_enabled")
         val SCHEDULE_START_HOUR = intPreferencesKey("schedule_start_hour")
         val SCHEDULE_STOP_HOUR = intPreferencesKey("schedule_stop_hour")
+        val HIVE_SLOT = intPreferencesKey("hive_slot")
+        val SAFE_JELLY_ROLL = booleanPreferencesKey("safe_jelly_roll_enabled")
+        val JELLY_HOTBAR_SLOT = intPreferencesKey("jelly_hotbar_slot")
+        val MAX_JELLY_PER_PASS = intPreferencesKey("max_jelly_per_pass")
+        val FROZEN_WATCHDOG = booleanPreferencesKey("frozen_watchdog_enabled")
+        val CHAT_ALERT = booleanPreferencesKey("chat_alert_enabled")
+        val PAUSE_CHAT_MENTION = booleanPreferencesKey("pause_on_chat_mention")
+        val CHAT_WATCH_KEYWORD = stringPreferencesKey("chat_watch_keyword")
+        val AMULET_OCR_GUARD = booleanPreferencesKey("amulet_ocr_guard_enabled")
+        val ROBO_CARD_SCANNER = booleanPreferencesKey("robo_card_scanner_enabled")
+        val FEED_TREAT_SLOT = intPreferencesKey("feed_treat_hotbar_slot")
+        val NEONBERRY_SLOT = intPreferencesKey("neonberry_hotbar_slot")
+        val BITTERBERRY_SLOT = intPreferencesKey("bitterberry_hotbar_slot")
     }
 
     private fun readPrefs(prefs: Preferences): AfkPreferences = AfkPreferences(
@@ -69,7 +82,20 @@ class AfkPreferencesStore(private val context: Context) {
         walkSpeedMultiplier = prefs[Keys.WALK_SPEED_MULT] ?: 1.0f,
         scheduleEnabled = prefs[Keys.SCHEDULE_ENABLED] ?: false,
         scheduleStartHour = prefs[Keys.SCHEDULE_START_HOUR] ?: 22,
-        scheduleStopHour = prefs[Keys.SCHEDULE_STOP_HOUR] ?: 7
+        scheduleStopHour = prefs[Keys.SCHEDULE_STOP_HOUR] ?: 7,
+        hiveSlot = (prefs[Keys.HIVE_SLOT] ?: 3).coerceIn(1, 6),
+        safeJellyRollEnabled = prefs[Keys.SAFE_JELLY_ROLL] ?: false,
+        jellyHotbarSlot = (prefs[Keys.JELLY_HOTBAR_SLOT] ?: 1).coerceIn(1, 7),
+        maxJellyPerPass = (prefs[Keys.MAX_JELLY_PER_PASS] ?: 35).coerceIn(5, 150),
+        frozenWatchdogEnabled = prefs[Keys.FROZEN_WATCHDOG] ?: true,
+        chatAlertEnabled = prefs[Keys.CHAT_ALERT] ?: true,
+        pauseOnChatMention = prefs[Keys.PAUSE_CHAT_MENTION] ?: false,
+        chatWatchKeyword = prefs[Keys.CHAT_WATCH_KEYWORD] ?: "",
+        amuletOcrGuardEnabled = prefs[Keys.AMULET_OCR_GUARD] ?: true,
+        roboCardScannerEnabled = prefs[Keys.ROBO_CARD_SCANNER] ?: true,
+        feedTreatHotbarSlot = (prefs[Keys.FEED_TREAT_SLOT] ?: 3).coerceIn(1, 7),
+        neonberryHotbarSlot = (prefs[Keys.NEONBERRY_SLOT] ?: 4).coerceIn(1, 7),
+        bitterberryHotbarSlot = (prefs[Keys.BITTERBERRY_SLOT] ?: 5).coerceIn(1, 7)
     )
 
     val preferences: Flow<AfkPreferences> = context.afkDataStore.data.map(::readPrefs)
@@ -102,6 +128,19 @@ class AfkPreferencesStore(private val context: Context) {
             prefs[Keys.SCHEDULE_ENABLED] = updated.scheduleEnabled
             prefs[Keys.SCHEDULE_START_HOUR] = updated.scheduleStartHour
             prefs[Keys.SCHEDULE_STOP_HOUR] = updated.scheduleStopHour
+            prefs[Keys.HIVE_SLOT] = updated.hiveSlot.coerceIn(1, 6)
+            prefs[Keys.SAFE_JELLY_ROLL] = updated.safeJellyRollEnabled
+            prefs[Keys.JELLY_HOTBAR_SLOT] = updated.jellyHotbarSlot.coerceIn(1, 7)
+            prefs[Keys.MAX_JELLY_PER_PASS] = updated.maxJellyPerPass.coerceIn(5, 150)
+            prefs[Keys.FROZEN_WATCHDOG] = updated.frozenWatchdogEnabled
+            prefs[Keys.CHAT_ALERT] = updated.chatAlertEnabled
+            prefs[Keys.PAUSE_CHAT_MENTION] = updated.pauseOnChatMention
+            prefs[Keys.CHAT_WATCH_KEYWORD] = updated.chatWatchKeyword
+            prefs[Keys.AMULET_OCR_GUARD] = updated.amuletOcrGuardEnabled
+            prefs[Keys.ROBO_CARD_SCANNER] = updated.roboCardScannerEnabled
+            prefs[Keys.FEED_TREAT_SLOT] = updated.feedTreatHotbarSlot.coerceIn(1, 7)
+            prefs[Keys.NEONBERRY_SLOT] = updated.neonberryHotbarSlot.coerceIn(1, 7)
+            prefs[Keys.BITTERBERRY_SLOT] = updated.bitterberryHotbarSlot.coerceIn(1, 7)
         }
     }
 }

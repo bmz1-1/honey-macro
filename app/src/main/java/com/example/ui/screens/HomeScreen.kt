@@ -105,6 +105,7 @@ fun HomeScreen(
     onResetDrift: () -> Unit,
     onTestReconnect: () -> Unit,
     onToggleVision: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit,
     onOpenCalibration: () -> Unit,
     onNavigateToAutomation: () -> Unit,
     onNavigateToAnalytics: () -> Unit,
@@ -267,6 +268,76 @@ fun HomeScreen(
                             accent = CyanDrift,
                             modifier = Modifier.weight(1.1f)
                         )
+                    }
+
+                    // Compact Pre-Flight Readiness Row (Touch Service, Screen Vision, Safety Score)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        val accReady = runtimeState.accessibilityConnected
+                        Surface(
+                            onClick = { if (!accReady) onOpenAccessibilitySettings() },
+                            shape = RoundedCornerShape(10.dp),
+                            color = EspressoDeepest,
+                            border = BorderStroke(
+                                1.dp,
+                                if (accReady) EmeraldSafe.copy(alpha = 0.6f) else CoralAlert.copy(alpha = 0.8f)
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_readiness_touch")
+                        ) {
+                            Text(
+                                text = if (accReady) "Touch: Ready" else "Enable Touch",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (accReady) EmeraldSafe else CoralAlert,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                            )
+                        }
+
+                        Surface(
+                            onClick = onToggleVision,
+                            shape = RoundedCornerShape(10.dp),
+                            color = EspressoDeepest,
+                            border = BorderStroke(
+                                1.dp,
+                                if (runtimeState.visionProjectionActive) CyanDrift.copy(alpha = 0.7f) else BronzeDark
+                            ),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_readiness_vision")
+                        ) {
+                            Text(
+                                text = if (runtimeState.visionProjectionActive) "OCR: Live" else "OCR: Standby",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (runtimeState.visionProjectionActive) CyanDrift else CreamMuted,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                            )
+                        }
+
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = EspressoDeepest,
+                            border = BorderStroke(1.dp, BronzeDark),
+                            modifier = Modifier.weight(0.95f)
+                        ) {
+                            Text(
+                                text = "Shield ${runtimeState.antiBanSafetyScore}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = HoneyGold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
+                            )
+                        }
                     }
                 }
             }

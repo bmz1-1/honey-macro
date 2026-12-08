@@ -10,6 +10,7 @@ import com.example.model.AfkPreferences
 import com.example.model.DeviceCalibration
 import com.example.model.HotbarTriggerMode
 import com.example.model.LogCategory
+import com.example.model.MacroCatalog
 import com.example.model.MacroLogEntry
 import com.example.model.MacroProfile
 import com.example.model.MacroRuntimeState
@@ -20,6 +21,7 @@ import com.example.model.WorldAutomationState
 import com.example.network.DiscordWebhookReporter
 import com.example.service.HoneyMacroAccessibilityService
 import com.example.service.HoneyMacroForegroundService
+import com.example.service.HoneyMacroWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -36,6 +38,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.ln
 import kotlin.math.roundToLong
 import kotlin.math.sin
@@ -62,10 +65,25 @@ object MacroEngine {
     private var activeScript: MacroScript? = null
     private var onSessionFinishedCallback: ((MacroSession) -> Unit)? = null
 
+    @Volatile
+    private var appContextRef: Context? = null
+
     private val pendingWorldObjectives = ArrayDeque<Pair<String, Boolean>>() // objectiveId to isBoss
 
     @Volatile
     private var lastReconnectTriggerMs = 0L
+
+    @Volatile
+    private var lastNightHuntTriggerMs = 0L
+
+    @Volatile
+    private var lastFrozenTriggerMs = 0L
+
+    @Volatile
+    private var lastChatAlertTriggerMs = 0L
+
+    @Volatile
+    private var lastBalloonDeflateMs = System.currentTimeMillis()
 
     @Volatile
     private var lastQuestOcrLogged = ""
@@ -74,7 +92,19 @@ object MacroEngine {
     private var activeQuestFieldOverride: String? = null
 
     @Volatile
+    private var activePuffChainField: String? = null
+
+    @Volatile
+    private var puffChainExpiresAtMs: Long = 0L
+
+    @Volatile
     private var lastRareEventLogged = ""
+
+    @Volatile
+    private var lastAmuletHintLogged = ""
+
+    @Volatile
+    private var lastRoboHintLogged = ""
 
     @Volatile
     private var lastHourlyReportElapsed = 0L
@@ -91,6 +121,9 @@ object MacroEngine {
     @Volatile
     private var lastOcrHoneyTotal: Long? = null
 
+    @Volatile
+    private var lastHiveGuardNoticeMs = 0L
+
     private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.US)
 
     init {
@@ -101,7 +134,8 @@ object MacroEngine {
         visionCollectorJob?.cancel()
         visionCollectorJob = scope.launch {
             ScreenVisionEngine.visionState.collect { vision ->
-                val holdActive = _worldState.value.holdOnSproutOrPuff && vision.sproutOrPuffDetected
+                val worldNow = _worldState.value
+                val holdActive = worldNow.holdOnSproutOrPuff && vision.sproutOrPuffDetected
                 val ocrHoneyNow = vision.honeyTotalFromOcr
                 var ocrHoneyDelta = 0L
                 if (vision.projectionActive && ocrHoneyNow != null && ocrHoneyNow > 0L) {
@@ -121,19 +155,45 @@ object MacroEngine {
                     lastOcrHoneyTotal = null
                 }
 
+                val effectiveBagPercent = if (!vision.projectionActive) {
+                    _state.value.bagFillPercent
+                } else if (worldNow.backpackOcrTextMode && vision.backpackOcrFillPercent != null) {
+                    vision.backpackOcrFillPercent
+                } else if (vision.backpackFillPercent > 0) {
+                    vision.backpackFillPercent
+                } else {
+                    vision.backpackOcrFillPercent ?: vision.backpackFillPercent
+                }
+
+                val amuletHint = if (vision.projectionActive && currentAfkPrefs.amuletOcrGuardEnabled) {
+                    vision.amuletRollRecommendation
+                } else {
+                    ""
+                }
+                val roboHint = if (vision.projectionActive && currentAfkPrefs.roboCardScannerEnabled) {
+                    vision.roboUpgradeRecommendation
+                } else {
+                    ""
+                }
+
                 _state.update { current ->
                     current.copy(
                         visionProjectionActive = vision.projectionActive,
-                        bagFillPercent = if (vision.projectionActive) vision.backpackFillPercent else current.bagFillPercent,
+                        bagFillPercent = effectiveBagPercent,
                         liveHoneyOcrText = if (vision.projectionActive) vision.honeyCounterOcrRaw else "",
                         honeyEarned = current.honeyEarned + ocrHoneyDelta,
                         driftOffsetX = if (vision.projectionActive) vision.opticalDriftVectorX else current.driftOffsetX,
                         driftOffsetY = if (vision.projectionActive) vision.opticalDriftVectorY else current.driftOffsetY,
                         sproutOrPuffDetected = vision.projectionActive && vision.sproutOrPuffDetected,
                         sproutHoldActive = vision.projectionActive && holdActive,
-                        rareEventLabel = if (vision.projectionActive) vision.rareEventLabel else ""
+                        rareEventLabel = if (vision.projectionActive) vision.rareEventLabel else "",
+                        hottestQuadrant = if (vision.projectionActive) vision.hottestPlayQuadrant else "CENTER",
+                        activeBoostOcrLabel = if (vision.projectionActive) vision.activeBoostLabel else "",
+                        amuletOcrHint = amuletHint,
+                        roboCardHint = roboHint
                     )
                 }
+
                 if (vision.projectionActive &&
                     vision.sproutOrPuffDetected &&
                     vision.rareEventLabel.isNotBlank() &&
@@ -150,6 +210,52 @@ object MacroEngine {
                 } else if (!vision.sproutOrPuffDetected) {
                     lastRareEventLogged = ""
                 }
+
+                // Puffshroom Chain Tracker
+                val puffNext = vision.puffshroomNextField
+                if (vision.projectionActive && worldNow.puffshroomChainEnabled && puffNext != null) {
+                    val alreadyTracking = activePuffChainField == puffNext && System.currentTimeMillis() < puffChainExpiresAtMs
+                    activePuffChainField = puffNext
+                    puffChainExpiresAtMs = System.currentTimeMillis() + 65_000L
+                    if (!alreadyTracking) {
+                        appendLog(LogCategory.VISION, "Puffshroom Chain OCR -> chasing $puffNext wave!")
+                    }
+                }
+
+                // Chat / Whisper OCR Watchdog
+                if (vision.projectionActive &&
+                    currentAfkPrefs.chatAlertEnabled &&
+                    vision.chatMentionDetected &&
+                    System.currentTimeMillis() - lastChatAlertTriggerMs > 20_000L
+                ) {
+                    lastChatAlertTriggerMs = System.currentTimeMillis()
+                    val snippet = vision.chatAlertSnippet.ifBlank { "Player mention/whisper detected" }
+                    appendLog(LogCategory.ANTIBAN, "Chat OCR Watchdog: $snippet")
+                    AudioAlertHelper.playChime(currentAfkPrefs.audioAlertsEnabled, AlertToneType.RARE_SPAWN)
+                    sendDiscordAlertIfEnabled(
+                        title = "In-Game Chat / Whisper Alert",
+                        description = snippet,
+                        color = 0xFFB388FF.toInt() and 0xFFFFFF
+                    )
+                    if (currentAfkPrefs.pauseOnChatMention && _state.value.status == MacroStatus.RUNNING) {
+                        appContextRef?.let { pause(it) }
+                    }
+                }
+
+                // Amulet & Robo Bear OCR hint logging
+                if (amuletHint.isNotBlank() && amuletHint != lastAmuletHintLogged) {
+                    lastAmuletHintLogged = amuletHint
+                    appendLog(LogCategory.HIVE, amuletHint)
+                } else if (amuletHint.isBlank()) {
+                    lastAmuletHintLogged = ""
+                }
+                if (roboHint.isNotBlank() && roboHint != lastRoboHintLogged) {
+                    lastRoboHintLogged = roboHint
+                    appendLog(LogCategory.QUEST, roboHint)
+                } else if (roboHint.isBlank()) {
+                    lastRoboHintLogged = ""
+                }
+
                 if (vision.projectionActive &&
                     vision.questTextDetected.isNotBlank() &&
                     vision.questTextDetected != "Awaiting Screen Vision" &&
@@ -160,7 +266,7 @@ object MacroEngine {
                 }
                 val ocrField = vision.detectedFieldFromOcr
                 if (vision.projectionActive &&
-                    _worldState.value.followQuestOcrField &&
+                    worldNow.followQuestOcrField &&
                     activeProfile.autoQuestsEnabled &&
                     ocrField != null &&
                     ocrField != activeQuestFieldOverride
@@ -188,6 +294,21 @@ object MacroEngine {
 
     fun applyAfkPreferences(prefs: AfkPreferences) {
         currentAfkPrefs = prefs
+        ScreenVisionEngine.updateChatWatchKeyword(prefs.chatWatchKeyword)
+    }
+
+    fun updatePathRecorderStatus(targetName: String, legCount: Int) {
+        _state.update {
+            it.copy(
+                pathRecordingTarget = targetName,
+                pathRecordingLegCount = legCount
+            )
+        }
+    }
+
+    fun applyCustomRoutes(routes: Map<String, List<PathStep>>) {
+        BssPathEngine.customRoutes = routes
+        _state.update { it.copy(customRecordedRouteCount = routes.size) }
     }
 
     fun applyPersistedWorldSettings(settings: WorldPersistedSettings) {
@@ -195,16 +316,23 @@ object MacroEngine {
             it.copy(
                 autoConvertEnabled = settings.autoConvertEnabled,
                 bagConvertThresholdPercent = settings.bagConvertThresholdPercent,
+                backpackOcrTextMode = settings.backpackOcrTextMode,
                 autoSprinklerEnabled = settings.autoSprinklerEnabled,
                 sprinklerType = settings.sprinklerType,
+                sprinklerAnchorLockEnabled = settings.sprinklerAnchorLockEnabled,
+                dynamicHeatmapEnabled = settings.dynamicHeatmapEnabled,
                 autoPathingEnabled = settings.autoPathingEnabled,
                 followQuestOcrField = settings.followQuestOcrField,
                 autoItemsEnabled = settings.autoItemsEnabled,
+                smartBuffSyncEnabled = settings.smartBuffSyncEnabled,
                 megaBoostEnabled = settings.megaBoostEnabled,
                 holdOnSproutOrPuff = settings.holdOnSproutOrPuff,
+                puffshroomChainEnabled = settings.puffshroomChainEnabled,
+                viciousNightHuntEnabled = settings.viciousNightHuntEnabled,
                 memoryMatchEnabled = settings.memoryMatchEnabled,
                 stumpSnailParkMode = settings.stumpSnailParkMode,
                 balloonBlessingCheckEnabled = settings.balloonBlessingCheckEnabled,
+                balloonBlessingDecayGuardEnabled = settings.balloonBlessingDecayGuardEnabled,
                 windShrineEnabled = settings.windShrineEnabled,
                 windShrineItem = settings.windShrineItem,
                 stickerStackEnabled = settings.stickerStackEnabled,
@@ -401,6 +529,7 @@ object MacroEngine {
 
     fun updateProfileConfig(profile: MacroProfile) {
         activeProfile = profile
+        ScreenVisionEngine.updateActiveProfile(profile)
         activeQuestFieldOverride = null
         rotationFieldOverride = null
         rotationFieldIndex = 0
@@ -542,6 +671,17 @@ object MacroEngine {
             }
         }
         appendLog(LogCategory.FARM, "Ant Challenge pass run queued!")
+    }
+
+    fun triggerViciousNightHuntNow() {
+        synchronized(pendingWorldObjectives) {
+            if (pendingWorldObjectives.none { it.first == "vicious_night_hunt" }) {
+                pendingWorldObjectives.addLast("vicious_night_hunt" to true)
+            }
+        }
+        _state.update { it.copy(nightHuntActive = true) }
+        appendLog(LogCategory.FARM, "Vicious Bee Night Hunt sweep queued across spike spawn fields!")
+        AudioAlertHelper.playChime(currentAfkPrefs.audioAlertsEnabled, AlertToneType.RARE_SPAWN)
     }
 
     fun toggleBeesmasTimer(id: String, enabled: Boolean) {
@@ -741,13 +881,17 @@ object MacroEngine {
             )
         }
 
+        appContextRef = context.applicationContext
+        lastBalloonDeflateMs = System.currentTimeMillis()
         HoneyMacroForegroundService.startOrUpdate(context, isRunning = true, isPaused = false, summary = startField)
+        HoneyMacroWidgetProvider.refreshAll(context)
         launchTicker(context)
         launchLoop(context, steps)
     }
 
     fun pause(context: Context) {
         if (_state.value.status == MacroStatus.IDLE || _state.value.status == MacroStatus.PAUSED) return
+        appContextRef = context.applicationContext
         _state.update {
             it.copy(
                 status = MacroStatus.PAUSED,
@@ -761,10 +905,12 @@ object MacroEngine {
             isPaused = true,
             summary = "Paused • ${_state.value.activeField}"
         )
+        HoneyMacroWidgetProvider.refreshAll(context)
     }
 
     fun resume(context: Context) {
         if (_state.value.status != MacroStatus.PAUSED) return
+        appContextRef = context.applicationContext
         _state.update {
             it.copy(
                 status = MacroStatus.RUNNING,
@@ -778,6 +924,7 @@ object MacroEngine {
             isPaused = false,
             summary = _state.value.activeField
         )
+        HoneyMacroWidgetProvider.refreshAll(context)
     }
 
     fun togglePauseResume(context: Context) {
@@ -794,6 +941,7 @@ object MacroEngine {
     }
 
     fun stop(context: Context, saveSession: Boolean = true) {
+        appContextRef = context.applicationContext
         val snapshot = _state.value
         runnerJob?.cancel()
         elapsedTickerJob?.cancel()
@@ -824,10 +972,12 @@ object MacroEngine {
                 status = MacroStatus.IDLE,
                 currentActionLabel = "Standby — tap Start or Floating Pill to run",
                 driftOffsetX = 0f,
-                driftOffsetY = 0f
+                driftOffsetY = 0f,
+                nightHuntActive = false
             )
         }
         HoneyMacroForegroundService.stop(context)
+        HoneyMacroWidgetProvider.refreshAll(context)
     }
 
     fun triggerManualDriftReset() {
@@ -996,6 +1146,45 @@ object MacroEngine {
                     simulateDisconnectAndRecover(context)
                 }
 
+                // Frozen-Frame Watchdog (unchanged pixels >= 45s while running)
+                if (currentAfkPrefs.frozenWatchdogEnabled &&
+                    vision.projectionActive &&
+                    vision.screenFrozenDetected &&
+                    current.status == MacroStatus.RUNNING &&
+                    System.currentTimeMillis() - lastFrozenTriggerMs > 60_000L
+                ) {
+                    lastFrozenTriggerMs = System.currentTimeMillis()
+                    appendLog(LogCategory.RECONNECT, "Frozen-Frame Watchdog: Screen unchanged >=45s — forcing recovery reset!")
+                    simulateDisconnectAndRecover(context)
+                }
+
+                // Vicious Bee Night Sky Auto-Hunt
+                if (_worldState.value.viciousNightHuntEnabled &&
+                    vision.projectionActive &&
+                    vision.nightDetected &&
+                    current.status == MacroStatus.RUNNING &&
+                    System.currentTimeMillis() - lastNightHuntTriggerMs > 240_000L
+                ) {
+                    lastNightHuntTriggerMs = System.currentTimeMillis()
+                    appendLog(LogCategory.VISION, "Night Sky detected! Triggering Vicious Bee sweep.")
+                    triggerViciousNightHuntNow()
+                }
+
+                // Balloon Blessing Decay Guard (>42m since last deflate)
+                if (_worldState.value.balloonBlessingCheckEnabled &&
+                    _worldState.value.balloonBlessingDecayGuardEnabled &&
+                    current.status == MacroStatus.RUNNING &&
+                    System.currentTimeMillis() - lastBalloonDeflateMs >= 42L * 60_000L
+                ) {
+                    lastBalloonDeflateMs = System.currentTimeMillis()
+                    synchronized(pendingWorldObjectives) {
+                        if (pendingWorldObjectives.none { it.first == "balloon_decay_convert" }) {
+                            pendingWorldObjectives.addLast("balloon_decay_convert" to false)
+                        }
+                    }
+                    appendLog(LogCategory.BOOST, "Balloon Decay Guard (>42m): Queuing Hive Balloon Deflate to save Blessing stack!")
+                }
+
                 if (current.status == MacroStatus.RUNNING ||
                     current.status == MacroStatus.WALKING_TO_FIELD ||
                     current.status == MacroStatus.CONVERTING ||
@@ -1114,6 +1303,9 @@ object MacroEngine {
                             watchdogPingMs = Random.nextLong(24L, 68L)
                         )
                     }
+                    if (newElapsed % 5L == 0L) {
+                        HoneyMacroWidgetProvider.refreshAll(context)
+                    }
 
                     // Max AFK Duration auto-stop
                     if (limitTotalSec > 0L && newElapsed >= limitTotalSec) {
@@ -1156,15 +1348,38 @@ object MacroEngine {
         val firedSlots = mutableListOf<Int>()
         var fireMegaBoost = false
 
+        var rebalanceNectarAfterTick = false
+
         _worldState.update { world ->
+            val harvestedNectars = mutableListOf<String>()
             val nextPlanters = world.planters.map { slot ->
                 if (slot.remainingSeconds > 1L) {
                     slot.copy(remainingSeconds = slot.remainingSeconds - 1L)
                 } else if (slot.remainingSeconds == 1L && slot.autoHarvestAndReplant) {
                     autoHarvestLogs += "Planter #${slot.slotIndex} (${slot.planterType}) ready in ${slot.field} — auto-harvest & replant queued!"
+                    harvestedNectars += slot.nectarType
+                    if (isFarmingRunning) {
+                        val objId = "planter:${slot.slotIndex}:${slot.field}"
+                        synchronized(pendingWorldObjectives) {
+                            if (pendingWorldObjectives.none { it.first == objId }) {
+                                pendingWorldObjectives.addLast(objId to false)
+                            }
+                        }
+                    }
+                    if (world.nectarPriorityBalancer) {
+                        rebalanceNectarAfterTick = true
+                    }
                     slot.copy(remainingSeconds = slot.growthMinutesTotal * 60L)
                 } else {
                     slot.copy(remainingSeconds = 0L)
+                }
+            }
+            val nextNectarLevels = if (harvestedNectars.isEmpty()) {
+                world.nectarLevels
+            } else {
+                world.nectarLevels.map { item ->
+                    val hits = harvestedNectars.count { it == item.nectarType }
+                    if (hits > 0) item.copy(percent = (item.percent + 22 * hits).coerceAtMost(100)) else item
                 }
             }
 
@@ -1200,6 +1415,7 @@ object MacroEngine {
                 }
             }
 
+            val ocrBoostLive = ScreenVisionEngine.visionState.value.activeBoostDetected || _state.value.boostRotationActive
             val nextItems = world.hotbarItems.map { rule ->
                 if (rule.remainingSeconds > 1L) {
                     rule.copy(remainingSeconds = rule.remainingSeconds - 1L)
@@ -1209,9 +1425,15 @@ object MacroEngine {
                     rule.triggerMode == HotbarTriggerMode.ON_TIMER &&
                     rule.remainingSeconds <= 1L
                 ) {
-                    firedSlots += rule.slot
-                    itemLogs += "Auto-Item Slot #${rule.slot} (${rule.itemName}) activated!"
-                    rule.copy(remainingSeconds = rule.intervalSeconds.toLong())
+                    val isExpensiveBoost = rule.slot in setOf(4, 5, 7)
+                    if (world.smartBuffSyncEnabled && isExpensiveBoost && !ocrBoostLive) {
+                        // Hold costly buff items until a Field Boost / Cloud Winds / Mega Boost is active
+                        rule.copy(remainingSeconds = 12L)
+                    } else {
+                        firedSlots += rule.slot
+                        itemLogs += "Auto-Item Slot #${rule.slot} (${rule.itemName}) activated!"
+                        rule.copy(remainingSeconds = rule.intervalSeconds.toLong())
+                    }
                 } else {
                     rule.copy(remainingSeconds = 0L)
                 }
@@ -1309,6 +1531,7 @@ object MacroEngine {
 
             world.copy(
                 planters = nextPlanters,
+                nectarLevels = nextNectarLevels,
                 dispensers = nextDispensers,
                 bosses = nextBosses,
                 hotbarItems = nextItems,
@@ -1321,6 +1544,9 @@ object MacroEngine {
             )
         }
 
+        if (rebalanceNectarAfterTick) {
+            rebalancePlantersForLowestNectar(quiet = true)
+        }
         if (fireMegaBoost) {
             triggerMegaBoostRotation()
         }
@@ -1361,8 +1587,14 @@ object MacroEngine {
 
                 val world = _worldState.value
                 val snailPark = world.stumpSnailParkMode
+                val activePuffOverride = if (world.puffshroomChainEnabled && System.currentTimeMillis() < puffChainExpiresAtMs) {
+                    activePuffChainField
+                } else {
+                    null
+                }
                 val desiredField = when {
                     snailPark -> "Stump Field"
+                    activePuffOverride != null -> activePuffOverride
                     activeQuestFieldOverride != null -> activeQuestFieldOverride!!
                     rotationFieldOverride != null -> rotationFieldOverride!!
                     else -> activeProfile.targetField
@@ -1370,8 +1602,8 @@ object MacroEngine {
                 if (desiredField != currentTargetField && world.autoPathingEnabled) {
                     currentTargetField = desiredField
                     if (currentAfkPrefs.fieldCycleResetToHive) {
-                        HoneyMacroAccessibilityService.instance?.dispatchResetCharacter()
-                        delay(900L)
+                        HoneyMacroAccessibilityService.instance?.dispatchResetCharacterAndWait()
+                        delay(550L)
                     }
                     walkHiveToFieldAndPlaceSprinkler(currentTargetField)
                     continue
@@ -1420,7 +1652,13 @@ object MacroEngine {
                 } else {
                     1.0
                 }
-                val actualDelayMs = (step.estimatedMillis * jitterFactor).roundToLong().coerceIn(550L, 4200L)
+                val speedScale = 1.0f / currentAfkPrefs.walkSpeedMultiplier.coerceIn(0.75f, 1.40f)
+                val stepSpeedFactor = if (step.category == LogCategory.FARM || step.category == LogCategory.TOKEN || step.category == LogCategory.DRIFT) {
+                    speedScale.toDouble()
+                } else {
+                    1.0
+                }
+                val actualDelayMs = (step.estimatedMillis * jitterFactor * stepSpeedFactor).roundToLong().coerceIn(550L, 4200L)
                 val jitterDelta = actualDelayMs - step.estimatedMillis
 
                 val vision = ScreenVisionEngine.visionState.value
@@ -1445,7 +1683,27 @@ object MacroEngine {
 
                 // Execute explicit DSL commands or standard Accessibility gestures
                 when (step.command) {
-                    "CONVERT_HIVE" -> runConvertCycle(context)
+                    "MOVE_TO" -> {
+                        val rawField = step.args["FIELD"] ?: step.args["VALUE"] ?: activeProfile.targetField
+                        val resolvedField = BssPathEngine.resolveFieldName(rawField)
+                        if (resolvedField != currentTargetField || stepIdx == 0) {
+                            if (currentTargetField != resolvedField && currentAfkPrefs.fieldCycleResetToHive) {
+                                HoneyMacroAccessibilityService.instance?.dispatchResetCharacterAndWait()
+                                delay(550L)
+                            }
+                            currentTargetField = resolvedField
+                            _state.update { it.copy(activeField = resolvedField) }
+                            if (world.autoPathingEnabled) {
+                                walkHiveToFieldAndPlaceSprinkler(resolvedField)
+                            }
+                        }
+                    }
+                    "CONVERT_HIVE" -> {
+                        runConvertCycle(context)
+                        if (world.autoPathingEnabled) {
+                            walkHiveToFieldAndPlaceSprinkler(currentTargetField)
+                        }
+                    }
                     "PLACE_SPRINKLER" -> HoneyMacroAccessibilityService.instance?.dispatchSprinklerPlace()
                     "USE_ITEM" -> {
                         val slot = step.args["SLOT"]?.toIntOrNull() ?: 2
@@ -1457,9 +1715,10 @@ object MacroEngine {
                     }
                     "CHECK_VISION" -> {
                         val detected = vision.detectedFieldFromOcr
-                        if (detected != null) {
-                            appendLog(LogCategory.VISION, "Vision check: bag=${vision.backpackFillPercent}%, questField=$detected")
-                        }
+                        appendLog(
+                            LogCategory.VISION,
+                            "Vision check: bag=${vision.backpackFillPercent}%, tokens=${vision.detectedTokenCount}${if (detected != null) ", questField=$detected" else ""}"
+                        )
                     }
                     "CAMERA_ALIGN" -> {
                         val pinches = step.args["PINCHES"]?.toIntOrNull() ?: currentAfkPrefs.cameraZoomPinches
@@ -1469,37 +1728,102 @@ object MacroEngine {
                         val pinches = step.args["PINCHES"]?.toIntOrNull() ?: currentAfkPrefs.cameraZoomPinches
                         HoneyMacroAccessibilityService.instance?.dispatchCameraZoomOut(pinches)
                     }
+                    "DRIFT_CHECK" -> runDriftRecalibration()
+                    "ANTI_BAN_BREAK" -> runAntiBanMicroBreak()
+                    "RECONNECT_CHECK" -> {
+                        if (vision.projectionActive && vision.disconnectDetected && activeProfile.autoReconnectEnabled) {
+                            simulateDisconnectAndRecover(context)
+                        }
+                    }
+                    "QUEST_CYCLE" -> {
+                        val giversRaw = step.args["GIVERS"] ?: activeProfile.questGivers
+                        val givers = giversRaw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                        val shouldVisitGiver = world.autoPathingEnabled &&
+                            !snailPark &&
+                            !holdingSprout &&
+                            givers.isNotEmpty() &&
+                            (vision.questCompleteDetected || completedLoops % 8L == 0L || activeScript != null)
+                        if (shouldVisitGiver) {
+                            val targetGiver = givers[(completedLoops % givers.size).toInt()]
+                            runQuestGiverVisit(targetGiver)
+                            walkHiveToFieldAndPlaceSprinkler(currentTargetField)
+                        }
+                    }
+                    "WAIT" -> Unit
                     "ANT_CHALLENGE" -> runWorldObjective("ant_challenge", isBoss = false)
                     "WIND_SHRINE" -> runWorldObjective("wind_shrine", isBoss = false)
                     "STICKER_STACK" -> runWorldObjective("sticker_stack", isBoss = false)
                     "BLEND" -> runWorldObjective("blender", isBoss = false)
+                    "HIVE_UPGRADE" -> {
+                        if (!snailPark && !holdingSprout) {
+                            val visionLive = ScreenVisionEngine.visionState.value.projectionActive
+                            if (currentAfkPrefs.safeJellyRollEnabled && visionLive) {
+                                runSafeHiveJellyRoll(activeProfile, allowWhenIdle = false)
+                            } else {
+                                val now = System.currentTimeMillis()
+                                if (now - lastHiveGuardNoticeMs > 45_000L) {
+                                    lastHiveGuardNoticeMs = now
+                                    val guide = MacroCatalog.hiveBuildGuide(activeProfile)
+                                    val reason = if (!visionLive) "Enable Screen Vision OCR" else "Arm Safe OCR Jelly-Roll Guard"
+                                    appendLog(
+                                        LogCategory.HIVE,
+                                        "Hive Guard (${guide.buildLabel}): Skipped auto-roll ($reason to protect Gifted/Mythics)."
+                                    )
+                                }
+                            }
+                        }
+                    }
                     else -> {
+                        val patternArg = step.args["VALUE"]?.takeIf {
+                            step.command == "PATTERN" && it.isNotBlank()
+                        } ?: activeProfile.gatherPattern
                         HoneyMacroAccessibilityService.instance?.let { service ->
                             if (snailPark) {
                                 service.dispatchSnailMicroNudge(stepIdx)
                             } else if (holdingSprout) {
-                                service.dispatchSproutOrbitalStep(stepIdx)
+                                service.dispatchSproutOrbitalStep(stepIdx, speedScale)
                             } else {
-                                when (step.category) {
-                                    LogCategory.TOKEN -> {
-                                        val tokenTarget = vision.nearestTokenNormalized
-                                        if (vision.projectionActive && tokenTarget != null) {
-                                            service.steerTowardToken(tokenTarget, activeProfile.bezierCurvePaths)
-                                        } else {
-                                            service.dispatchBezierPattern(
-                                                pattern = activeProfile.gatherPattern,
-                                                useBezier = activeProfile.bezierCurvePaths,
-                                                stepIndex = stepIdx
-                                            )
+                                val sprinklerPos = if (world.sprinklerAnchorLockEnabled && vision.projectionActive) {
+                                    vision.sprinklerAnchorNormalized
+                                } else {
+                                    null
+                                }
+                                val sprinklerOffCenter = sprinklerPos != null &&
+                                    hypot((sprinklerPos.x - 0.5f).toDouble(), (sprinklerPos.y - 0.5f).toDouble()) > 0.15
+
+                                if (sprinklerOffCenter && sprinklerPos != null && stepIdx % 3 == 1) {
+                                    service.steerTowardToken(sprinklerPos, activeProfile.bezierCurvePaths, speedScale)
+                                } else {
+                                    when (step.category) {
+                                        LogCategory.TOKEN -> {
+                                            val tokenTarget = vision.nearestTokenNormalized
+                                            val heatAngle = if (world.dynamicHeatmapEnabled && vision.projectionActive && stepIdx % 3 == 2) {
+                                                BssPathEngine.quadrantBiasAngle(vision.hottestPlayQuadrant)
+                                            } else {
+                                                null
+                                            }
+                                            if (vision.projectionActive && tokenTarget != null) {
+                                                service.steerTowardToken(tokenTarget, activeProfile.bezierCurvePaths, speedScale)
+                                            } else if (heatAngle != null) {
+                                                service.holdJoystickWalk(heatAngle, (580L * speedScale).toLong().coerceIn(240L, 1200L), activeProfile.bezierCurvePaths, includeDigTap = true)
+                                            } else {
+                                                service.dispatchBezierPattern(
+                                                    pattern = patternArg,
+                                                    useBezier = activeProfile.bezierCurvePaths,
+                                                    stepIndex = stepIdx,
+                                                    speedScale = speedScale
+                                                )
+                                            }
                                         }
+                                        LogCategory.FARM -> service.dispatchBezierPattern(
+                                            pattern = patternArg,
+                                            useBezier = activeProfile.bezierCurvePaths,
+                                            stepIndex = stepIdx,
+                                            speedScale = speedScale
+                                        )
+                                        LogCategory.DRIFT -> service.dispatchDriftAnchorSweep(speedScale)
+                                        else -> service.dispatchDigTap()
                                     }
-                                    LogCategory.FARM -> service.dispatchBezierPattern(
-                                        pattern = activeProfile.gatherPattern,
-                                        useBezier = activeProfile.bezierCurvePaths,
-                                        stepIndex = stepIdx
-                                    )
-                                    LogCategory.DRIFT -> service.dispatchDriftAnchorSweep()
-                                    else -> service.dispatchDigTap()
                                 }
                             }
                         }
@@ -1550,19 +1874,77 @@ object MacroEngine {
     }
 
     private suspend fun runWorldObjective(objectiveId: String, isBoss: Boolean) {
+        if (objectiveId == "balloon_decay_convert") {
+            appContextRef?.let { ctx ->
+                runConvertCycle(ctx)
+            }
+            return
+        }
+        if (objectiveId == "vicious_night_hunt") {
+            _state.update {
+                it.copy(
+                    status = MacroStatus.WALKING_TO_FIELD,
+                    nightHuntActive = true,
+                    currentActionLabel = "Night Hunt -> Sweeping Vicious Bee fields..."
+                )
+            }
+            val stingerRule = _worldState.value.hotbarItems.firstOrNull {
+                it.enabled && it.triggerMode == HotbarTriggerMode.ON_BOSS && it.remainingSeconds <= 0L
+            }
+            if (_worldState.value.autoItemsEnabled && stingerRule != null) {
+                triggerHotbarItemNow(stingerRule.slot)
+            }
+            val speedScale = 1.0f / currentAfkPrefs.walkSpeedMultiplier.coerceIn(0.75f, 1.40f)
+            for (field in BssPathEngine.viciousFieldOrder) {
+                if (_state.value.status == MacroStatus.PAUSED || _state.value.status == MacroStatus.IDLE) break
+                HoneyMacroAccessibilityService.instance?.dispatchResetCharacterAndWait()
+                delay(500L)
+                val route = BssPathEngine.resolveRoute(field, BssPathEngine.hiveToFieldPath(field), currentAfkPrefs.hiveSlot)
+                for (leg in route) {
+                    val scaledMs = (leg.durationMs * speedScale).roundToLong().coerceIn(250L, 2600L)
+                    HoneyMacroAccessibilityService.instance?.let { service ->
+                        service.holdJoystickWalk(leg.angleDeg, scaledMs, activeProfile.bezierCurvePaths)
+                        if (leg.jump) {
+                            delay(180L)
+                            service.dispatchJumpTap()
+                        }
+                    }
+                    delay(scaledMs + 60L)
+                }
+                for (kite in BssPathEngine.bossCombatSteps().take(2)) {
+                    HoneyMacroAccessibilityService.instance?.holdJoystickWalk(kite.angleDeg, kite.durationMs, true, includeDigTap = true)
+                    delay(kite.durationMs + 50L)
+                }
+                appendLog(LogCategory.FARM, "Vicious Night Watch checked $field.")
+            }
+            _state.update { it.copy(nightHuntActive = false) }
+            return
+        }
+
+        val isPlanterVisit = objectiveId.startsWith("planter:")
+        val planterParts = if (isPlanterVisit) objectiveId.split(":") else emptyList()
+        val planterField = planterParts.getOrNull(2).orEmpty()
+        val friendlyLabel = if (isPlanterVisit) "Planter #${planterParts.getOrNull(1) ?: "1"} ($planterField)" else objectiveId
+
         _state.update {
             it.copy(
                 status = MacroStatus.WALKING_TO_FIELD,
-                currentActionLabel = if (isBoss) "Hunting boss: $objectiveId..." else "Claiming world objective: $objectiveId..."
+                currentActionLabel = if (isBoss) "Hunting boss: $friendlyLabel..." else "Running objective: $friendlyLabel..."
             )
         }
-        HoneyMacroAccessibilityService.instance?.dispatchResetCharacter()
-        delay(800L)
+        HoneyMacroAccessibilityService.instance?.dispatchResetCharacterAndWait()
+        delay(550L)
         if (currentAfkPrefs.cameraAlignOnReset) {
             dispatchCameraAlignSequence()
         }
         val speedScale = 1.0f / currentAfkPrefs.walkSpeedMultiplier.coerceIn(0.75f, 1.40f)
-        val route = BssPathEngine.hiveToObjectivePath(objectiveId)
+        val rawRoute = if (isPlanterVisit && planterField.isNotEmpty()) {
+            BssPathEngine.hiveToFieldPath(planterField)
+        } else {
+            BssPathEngine.hiveToObjectivePath(objectiveId)
+        }
+        val routeKey = if (isPlanterVisit && planterField.isNotEmpty()) planterField else objectiveId
+        val route = BssPathEngine.resolveRoute(routeKey, rawRoute, currentAfkPrefs.hiveSlot)
         for (leg in route) {
             if (_state.value.status == MacroStatus.PAUSED || _state.value.status == MacroStatus.IDLE) return
             val scaledMs = (leg.durationMs * speedScale).roundToLong().coerceIn(250L, 2600L)
@@ -1573,7 +1955,7 @@ object MacroEngine {
                     service.dispatchJumpTap()
                 }
             }
-            delay(scaledMs.coerceAtMost(850L))
+            delay(scaledMs + 70L)
         }
 
         if (isBoss) {
@@ -1587,7 +1969,7 @@ object MacroEngine {
             for (kite in kiteSteps) {
                 if (_state.value.status == MacroStatus.PAUSED || _state.value.status == MacroStatus.IDLE) return
                 HoneyMacroAccessibilityService.instance?.holdJoystickWalk(kite.angleDeg, kite.durationMs, true)
-                delay(kite.durationMs)
+                delay(kite.durationMs + 60L)
             }
             appendLog(LogCategory.FARM, "Completed boss run for $objectiveId.")
         } else if (objectiveId == "ant_challenge") {
@@ -1596,7 +1978,7 @@ object MacroEngine {
                 for ((idx, step) in strafe.withIndex()) {
                     if (_state.value.status == MacroStatus.PAUSED || _state.value.status == MacroStatus.IDLE) return
                     HoneyMacroAccessibilityService.instance?.dispatchAntChallengeStrafe(round * strafe.size + idx)
-                    delay(step.durationMs)
+                    delay(step.durationMs + 50L)
                 }
             }
             appendLog(LogCategory.FARM, "Completed Ant Challenge arena strafe & amulet check!")
@@ -1606,10 +1988,75 @@ object MacroEngine {
             HoneyMacroAccessibilityService.instance?.dispatchMemoryMatchGridSweep()
             delay(3800L)
             appendLog(LogCategory.QUEST, "Completed Memory Match tile sweep & looted rewards!")
-        } else {
+        } else if (isPlanterVisit) {
+            HoneyMacroAccessibilityService.instance?.dispatchConvertAtHive()
+            delay(450L)
             HoneyMacroAccessibilityService.instance?.dispatchDigTap()
-            delay(500L)
-            appendLog(LogCategory.QUEST, "Visited & claimed $objectiveId.")
+            delay(450L)
+            appendLog(LogCategory.FARM, "Harvested & replanted $friendlyLabel!")
+        } else {
+            val visionNow = ScreenVisionEngine.visionState.value
+            val prompt = if (visionNow.projectionActive) visionNow.promptActionDetected else ""
+            if (prompt in listOf("TALK", "CLAIM", "DONATE", "BLEND")) {
+                repeat(2) {
+                    HoneyMacroAccessibilityService.instance?.dispatchConvertAtHive()
+                    delay(380L)
+                }
+                appendLog(LogCategory.QUEST, "Visited & confirmed $objectiveId (OCR prompt: $prompt).")
+            } else {
+                HoneyMacroAccessibilityService.instance?.dispatchDigTap()
+                delay(500L)
+                appendLog(LogCategory.QUEST, "Visited & claimed $objectiveId.")
+            }
+        }
+    }
+
+    private suspend fun runQuestGiverVisit(giver: String) {
+        _state.update {
+            it.copy(
+                status = MacroStatus.WALKING_TO_FIELD,
+                currentActionLabel = "Quest Run -> Visiting $giver..."
+            )
+        }
+        HoneyMacroAccessibilityService.instance?.dispatchResetCharacterAndWait()
+        delay(550L)
+        if (currentAfkPrefs.cameraAlignOnReset) {
+            dispatchCameraAlignSequence()
+        }
+        val speedScale = 1.0f / currentAfkPrefs.walkSpeedMultiplier.coerceIn(0.75f, 1.40f)
+        val route = BssPathEngine.resolveRoute(
+            giver,
+            BssPathEngine.hiveToQuestGiverPath(giver),
+            currentAfkPrefs.hiveSlot
+        )
+        for (leg in route) {
+            if (_state.value.status == MacroStatus.PAUSED || _state.value.status == MacroStatus.IDLE) return
+            _state.update { it.copy(currentActionLabel = "Quest Path: ${leg.label}") }
+            val scaledMs = (leg.durationMs * speedScale).roundToLong().coerceIn(250L, 2800L)
+            HoneyMacroAccessibilityService.instance?.let { service ->
+                service.holdJoystickWalk(leg.angleDeg, scaledMs, activeProfile.bezierCurvePaths)
+                if (leg.jump) {
+                    delay(220L)
+                    service.dispatchJumpTap()
+                }
+            }
+            delay(scaledMs + 70L)
+        }
+        delay(300L)
+        val visionNow = ScreenVisionEngine.visionState.value
+        val prompt = if (visionNow.projectionActive) visionNow.promptActionDetected else ""
+        if (prompt == "TALK" || prompt == "CLAIM" || prompt == "DONATE") {
+            repeat(3) {
+                HoneyMacroAccessibilityService.instance?.dispatchConvertAtHive()
+                delay(420L)
+            }
+            appendLog(LogCategory.QUEST, "Confirmed quest prompt ($prompt) & turned in with $giver.")
+        } else {
+            HoneyMacroAccessibilityService.instance?.dispatchConvertAtHive()
+            delay(550L)
+            HoneyMacroAccessibilityService.instance?.dispatchDigTap()
+            delay(450L)
+            appendLog(LogCategory.QUEST, "Checked & turned in quests with $giver.")
         }
     }
 
@@ -1624,7 +2071,11 @@ object MacroEngine {
             dispatchCameraAlignSequence()
         }
         val speedScale = 1.0f / currentAfkPrefs.walkSpeedMultiplier.coerceIn(0.75f, 1.40f)
-        val route = BssPathEngine.hiveToFieldPath(fieldName)
+        val route = BssPathEngine.resolveRoute(
+            fieldName,
+            BssPathEngine.hiveToFieldPath(fieldName),
+            currentAfkPrefs.hiveSlot
+        )
         for (leg in route) {
             if (_state.value.status == MacroStatus.PAUSED || _state.value.status == MacroStatus.IDLE) return
             _state.update { it.copy(currentActionLabel = "Pathing: ${leg.label}") }
@@ -1636,7 +2087,7 @@ object MacroEngine {
                     service.dispatchJumpTap()
                 }
             }
-            delay(scaledMs.coerceAtMost(950L))
+            delay(scaledMs + 70L)
         }
 
         if (_worldState.value.autoSprinklerEnabled) {
@@ -1655,6 +2106,159 @@ object MacroEngine {
         }
     }
 
+    fun triggerSafeFeedUntilGifted(maxFeeds: Int = 40): Boolean {
+        if (!ScreenVisionEngine.visionState.value.projectionActive) {
+            appendLog(LogCategory.HIVE, "Feed-Until-Gifted Guard blocked: Enable Screen Vision OCR first.")
+            return false
+        }
+        val slot = currentAfkPrefs.feedTreatHotbarSlot.coerceIn(1, 7)
+        scope.launch {
+            appendLog(LogCategory.HIVE, "Auto-Feed Until Gifted started on Hotbar #$slot (cap $maxFeeds).")
+            for (step in 1..maxFeeds) {
+                if (!ScreenVisionEngine.visionState.value.projectionActive) return@launch
+                HoneyMacroAccessibilityService.instance?.let { service ->
+                    service.dispatchHotbarSlot(slot)
+                    delay(240L)
+                    service.dispatchConfirmCenterTap()
+                }
+                delay(780L)
+                val v = ScreenVisionEngine.visionState.value
+                if (v.becameGiftedDetected || v.hiveRollIsGifted) {
+                    _state.update { it.copy(upgradesPerformed = it.upgradesPerformed + 1L) }
+                    appendLog(LogCategory.HIVE, "Bee became Gifted at feed #$step — stopped feeding safely!")
+                    AudioAlertHelper.playChime(currentAfkPrefs.audioAlertsEnabled, AlertToneType.GOAL_REACHED)
+                    sendDiscordAlertIfEnabled(
+                        title = "Bee Became Gifted!",
+                        description = "Feed-Until-Gifted OCR stopped cleanly on feed #$step/$maxFeeds.",
+                        color = 0x52D68A
+                    )
+                    return@launch
+                }
+            }
+            appendLog(LogCategory.HIVE, "Feed-Until-Gifted reached cap ($maxFeeds) safely.")
+        }
+        return true
+    }
+
+    fun triggerSafeMutationRoll(profile: MacroProfile, maxRolls: Int = 25): Boolean {
+        if (!ScreenVisionEngine.visionState.value.projectionActive) {
+            appendLog(LogCategory.HIVE, "Mutation Roller Guard blocked: Enable Screen Vision OCR first.")
+            return false
+        }
+        val targets = MacroCatalog.targetMutationsForBuild(profile)
+        val neonSlot = currentAfkPrefs.neonberryHotbarSlot.coerceIn(1, 7)
+        val bitterSlot = currentAfkPrefs.bitterberryHotbarSlot.coerceIn(1, 7)
+        scope.launch {
+            appendLog(LogCategory.HIVE, "Mutation Roller armed: feeding Neonberry (#$neonSlot), rolling Bitterberry (#$bitterSlot) for $targets.")
+            HoneyMacroAccessibilityService.instance?.let { service ->
+                service.dispatchHotbarSlot(neonSlot)
+                delay(260L)
+                service.dispatchConfirmCenterTap()
+            }
+            delay(750L)
+            for (roll in 1..maxRolls) {
+                if (!ScreenVisionEngine.visionState.value.projectionActive) return@launch
+                HoneyMacroAccessibilityService.instance?.let { service ->
+                    service.dispatchHotbarSlot(bitterSlot)
+                    delay(240L)
+                    service.dispatchConfirmCenterTap()
+                }
+                delay(800L)
+                val mut = ScreenVisionEngine.visionState.value.mutationDetected.lowercase()
+                if (mut.isNotBlank() && mut in targets) {
+                    _state.update { it.copy(upgradesPerformed = it.upgradesPerformed + 1L) }
+                    appendLog(LogCategory.HIVE, "Mutation Roller kept '$mut' on roll #$roll!")
+                    AudioAlertHelper.playChime(currentAfkPrefs.audioAlertsEnabled, AlertToneType.GOAL_REACHED)
+                    return@launch
+                }
+            }
+            appendLog(LogCategory.HIVE, "Mutation Roller stopped at cap ($maxRolls rolls) safely.")
+        }
+        return true
+    }
+
+    fun triggerSafeHiveRollNow(profile: MacroProfile): Boolean {
+        val visionLive = ScreenVisionEngine.visionState.value.projectionActive
+        if (!visionLive) {
+            appendLog(
+                LogCategory.HIVE,
+                "Hive Upgrade Guard blocked roll: Enable Screen Vision OCR first so Gifted/Mythic bees stay protected."
+            )
+            return false
+        }
+        scope.launch {
+            runSafeHiveJellyRoll(profile, allowWhenIdle = true)
+        }
+        return true
+    }
+
+    private suspend fun runSafeHiveJellyRoll(profile: MacroProfile, allowWhenIdle: Boolean) {
+        if (!ScreenVisionEngine.visionState.value.projectionActive) {
+            appendLog(LogCategory.HIVE, "Hive Upgrade Guard aborted: Screen Vision OCR is not running.")
+            return
+        }
+        val keepers = MacroCatalog.targetKeepersForStrategy(profile)
+        val guide = MacroCatalog.hiveBuildGuide(profile)
+        val maxRolls = currentAfkPrefs.maxJellyPerPass.coerceIn(5, 150)
+        val hotbarSlot = currentAfkPrefs.jellyHotbarSlot.coerceIn(1, 7)
+
+        appendLog(
+            LogCategory.HIVE,
+            "Auto Hive Upgrade (${guide.buildLabel}): Rolling up to $maxRolls jellies from Hotbar #$hotbarSlot (OCR guard active)."
+        )
+
+        for (roll in 1..maxRolls) {
+            val st = _state.value.status
+            if (st == MacroStatus.PAUSED || st == MacroStatus.RECONNECTING || (!allowWhenIdle && st == MacroStatus.IDLE)) {
+                appendLog(LogCategory.HIVE, "Hive Upgrade paused/stopped cleanly at roll #$roll.")
+                return
+            }
+            if (!ScreenVisionEngine.visionState.value.projectionActive) {
+                appendLog(LogCategory.HIVE, "Screen OCR dropped mid-roll — stopping Royal Jelly immediately for safety.")
+                return
+            }
+
+            _state.update {
+                it.copy(currentActionLabel = "Hive Roll #$roll/$maxRolls (${guide.buildLabel}) — scanning OCR...")
+            }
+            HoneyMacroAccessibilityService.instance?.let { service ->
+                service.dispatchHotbarSlot(hotbarSlot)
+                delay(260L)
+                service.dispatchConfirmCenterTap()
+            }
+            delay(850L)
+
+            val visionNow = ScreenVisionEngine.visionState.value
+            val detected = visionNow.hiveRollBeeDetected
+            val isGifted = visionNow.hiveRollIsGifted
+            val matchedKeeper = isGifted || (detected.isNotBlank() && keepers.any { it.equals(detected, ignoreCase = true) })
+            if (matchedKeeper) {
+                val landedLabel = if (isGifted) "Gifted ${detected.ifBlank { "Bee" }}" else "$detected Bee"
+                _state.update {
+                    it.copy(
+                        upgradesPerformed = it.upgradesPerformed + 1L,
+                        currentActionLabel = "Hive Upgrade kept $landedLabel (roll #$roll)"
+                    )
+                }
+                appendLog(
+                    LogCategory.HIVE,
+                    "Hive Upgrade stopped at roll #$roll/$maxRolls — landed $landedLabel for ${guide.buildLabel}!"
+                )
+                AudioAlertHelper.playChime(currentAfkPrefs.audioAlertsEnabled, AlertToneType.GOAL_REACHED)
+                sendDiscordAlertIfEnabled(
+                    title = "Hive Upgrade Keeper Landed",
+                    description = "OCR stopped Royal Jelly roll #$roll/$maxRolls on $landedLabel (${guide.buildLabel}).",
+                    color = 0x52D68A
+                )
+                return
+            }
+        }
+        appendLog(
+            LogCategory.HIVE,
+            "Auto Hive Upgrade finished pass cap ($maxRolls/$maxRolls) without target match — stopped safely."
+        )
+    }
+
     private suspend fun runConvertCycle(context: Context) {
         val currentBag = _state.value.bagFillPercent
         _state.update {
@@ -1664,18 +2268,43 @@ object MacroEngine {
             )
         }
         appendLog(LogCategory.HIVE, "Backpack hit $currentBag% — resetting to Hive to Make Honey.")
-        HoneyMacroAccessibilityService.instance?.let { service ->
-            service.dispatchResetCharacter()
-            delay(1200L)
+        val service = HoneyMacroAccessibilityService.instance
+        if (service != null) {
+            service.dispatchResetCharacterAndWait()
+            delay(650L)
             service.dispatchConvertAtHive()
-        } ?: delay(1100L)
+        } else {
+            delay(1100L)
+        }
 
-        // Simulate convert drain delay
-        delay(1400L)
+        // Wait for live Vision OCR bag drain when active, or realistic convert wait
+        if (ScreenVisionEngine.visionState.value.projectionActive) {
+            var waitedMs = 0L
+            while (waitedMs < 11_000L && _state.value.status == MacroStatus.CONVERTING) {
+                delay(700L)
+                waitedMs += 700L
+                if (ScreenVisionEngine.visionState.value.backpackFillPercent <= 12) {
+                    break
+                }
+            }
+        } else {
+            delay(2000L)
+        }
         if (_state.value.status == MacroStatus.IDLE) return
 
         // Balloon Blessing deflate step at hive if enabled
-        if (_worldState.value.balloonBlessingCheckEnabled && _state.value.conversionsCompleted % 3L == 0L) {
+        if (_worldState.value.balloonBlessingCheckEnabled &&
+            (_state.value.conversionsCompleted % 3L == 0L || System.currentTimeMillis() - lastBalloonDeflateMs >= 40L * 60_000L)
+        ) {
+            lastBalloonDeflateMs = System.currentTimeMillis()
+            val balloonSteps = BssPathEngine.hiveToObjectivePath("balloon_blessing")
+            for (step in balloonSteps) {
+                if (_state.value.status == MacroStatus.IDLE || _state.value.status == MacroStatus.PAUSED) break
+                service?.holdJoystickWalk(step.angleDeg, step.durationMs, activeProfile.bezierCurvePaths)
+                delay(step.durationMs + 70L)
+            }
+            service?.dispatchConvertAtHive()
+            delay(900L)
             appendLog(LogCategory.BOOST, "Checked & deflated Hive Balloon for Blessing multiplier!")
         }
 
@@ -1699,14 +2328,30 @@ object MacroEngine {
     }
 
     private suspend fun runDriftRecalibration() {
+        val vision = ScreenVisionEngine.visionState.value
+        val speedScale = 1.0f / currentAfkPrefs.walkSpeedMultiplier.coerceIn(0.75f, 1.40f)
         _state.update {
             it.copy(
                 status = MacroStatus.RECALIBRATING,
                 currentActionLabel = "Anti-Drift: Aligning field anchor & resetting vector..."
             )
         }
-        HoneyMacroAccessibilityService.instance?.dispatchDriftAnchorSweep()
-        delay(1100L)
+        val service = HoneyMacroAccessibilityService.instance
+        if (service != null) {
+            if (vision.projectionActive &&
+                kotlin.math.hypot(vision.opticalDriftVectorX.toDouble(), vision.opticalDriftVectorY.toDouble()) >= 2.0
+            ) {
+                service.dispatchOpticalDriftCorrection(
+                    driftX = vision.opticalDriftVectorX,
+                    driftY = vision.opticalDriftVectorY,
+                    useBezier = activeProfile.bezierCurvePaths,
+                    speedScale = speedScale
+                )
+                delay(480L)
+            }
+            service.dispatchDriftAnchorSweep(speedScale)
+        }
+        delay(950L)
         if (_state.value.status == MacroStatus.RECALIBRATING) {
             _state.update {
                 it.copy(

@@ -51,6 +51,10 @@ class CalibrationStore(private val context: Context) {
         val QUEST_Y = floatPreferencesKey("cal_quest_y")
         val QUEST_W = floatPreferencesKey("cal_quest_w")
         val QUEST_H = floatPreferencesKey("cal_quest_h")
+        val PROMPT_X = floatPreferencesKey("cal_prompt_x")
+        val PROMPT_Y = floatPreferencesKey("cal_prompt_y")
+        val PROMPT_W = floatPreferencesKey("cal_prompt_w")
+        val PROMPT_H = floatPreferencesKey("cal_prompt_h")
         val RECONN_BOX_X = floatPreferencesKey("cal_reconn_box_x")
         val RECONN_BOX_Y = floatPreferencesKey("cal_reconn_box_y")
         val RECONN_BOX_W = floatPreferencesKey("cal_reconn_box_w")
@@ -66,16 +70,23 @@ class CalibrationStore(private val context: Context) {
 
         val AUTO_CONVERT = booleanPreferencesKey("world_auto_convert")
         val BAG_THRESHOLD = intPreferencesKey("world_bag_threshold")
+        val BACKPACK_OCR_MODE = booleanPreferencesKey("world_backpack_ocr_mode")
         val AUTO_SPRINKLER = booleanPreferencesKey("world_auto_sprinkler")
         val SPRINKLER_TYPE = stringPreferencesKey("world_sprinkler_type")
+        val SPRINKLER_ANCHOR_LOCK = booleanPreferencesKey("world_sprinkler_anchor_lock")
+        val DYNAMIC_HEATMAP = booleanPreferencesKey("world_dynamic_heatmap")
         val AUTO_PATHING = booleanPreferencesKey("world_auto_pathing")
         val FOLLOW_QUEST_OCR = booleanPreferencesKey("world_follow_quest_ocr")
         val AUTO_ITEMS = booleanPreferencesKey("world_auto_items")
+        val SMART_BUFF_SYNC = booleanPreferencesKey("world_smart_buff_sync")
         val MEGA_BOOST = booleanPreferencesKey("world_mega_boost")
         val HOLD_SPROUT_PUFF = booleanPreferencesKey("world_hold_sprout_puff")
+        val PUFFSHROOM_CHAIN = booleanPreferencesKey("world_puffshroom_chain")
+        val VICIOUS_NIGHT_HUNT = booleanPreferencesKey("world_vicious_night_hunt")
         val MEMORY_MATCH = booleanPreferencesKey("world_memory_match")
         val STUMP_SNAIL = booleanPreferencesKey("world_stump_snail")
         val BALLOON_BLESSING = booleanPreferencesKey("world_balloon_blessing")
+        val BALLOON_DECAY_GUARD = booleanPreferencesKey("world_balloon_decay_guard")
         val WIND_SHRINE = booleanPreferencesKey("world_wind_shrine")
         val WIND_SHRINE_ITEM = stringPreferencesKey("world_wind_shrine_item")
         val STICKER_STACK = booleanPreferencesKey("world_sticker_stack")
@@ -120,6 +131,12 @@ class CalibrationStore(private val context: Context) {
                 p[Keys.QUEST_Y] ?: base.questTrackerRegion.y,
                 p[Keys.QUEST_W] ?: base.questTrackerRegion.width,
                 p[Keys.QUEST_H] ?: base.questTrackerRegion.height
+            ),
+            promptButtonRegion = ScreenRegion(
+                p[Keys.PROMPT_X] ?: base.promptButtonRegion.x,
+                p[Keys.PROMPT_Y] ?: base.promptButtonRegion.y,
+                p[Keys.PROMPT_W] ?: base.promptButtonRegion.width,
+                p[Keys.PROMPT_H] ?: base.promptButtonRegion.height
             ),
             reconnectDialogRegion = ScreenRegion(
                 p[Keys.RECONN_BOX_X] ?: base.reconnectDialogRegion.x,
@@ -168,6 +185,10 @@ class CalibrationStore(private val context: Context) {
             p[Keys.QUEST_Y] = cal.questTrackerRegion.y
             p[Keys.QUEST_W] = cal.questTrackerRegion.width
             p[Keys.QUEST_H] = cal.questTrackerRegion.height
+            p[Keys.PROMPT_X] = cal.promptButtonRegion.x
+            p[Keys.PROMPT_Y] = cal.promptButtonRegion.y
+            p[Keys.PROMPT_W] = cal.promptButtonRegion.width
+            p[Keys.PROMPT_H] = cal.promptButtonRegion.height
             p[Keys.RECONN_BOX_X] = cal.reconnectDialogRegion.x
             p[Keys.RECONN_BOX_Y] = cal.reconnectDialogRegion.y
             p[Keys.RECONN_BOX_W] = cal.reconnectDialogRegion.width
@@ -187,16 +208,23 @@ class CalibrationStore(private val context: Context) {
         WorldPersistedSettings(
             autoConvertEnabled = p[Keys.AUTO_CONVERT] ?: true,
             bagConvertThresholdPercent = p[Keys.BAG_THRESHOLD] ?: 95,
+            backpackOcrTextMode = p[Keys.BACKPACK_OCR_MODE] ?: false,
             autoSprinklerEnabled = p[Keys.AUTO_SPRINKLER] ?: true,
             sprinklerType = p[Keys.SPRINKLER_TYPE] ?: "Supreme Saturator",
+            sprinklerAnchorLockEnabled = p[Keys.SPRINKLER_ANCHOR_LOCK] ?: true,
+            dynamicHeatmapEnabled = p[Keys.DYNAMIC_HEATMAP] ?: true,
             autoPathingEnabled = p[Keys.AUTO_PATHING] ?: true,
             followQuestOcrField = p[Keys.FOLLOW_QUEST_OCR] ?: true,
             autoItemsEnabled = p[Keys.AUTO_ITEMS] ?: true,
+            smartBuffSyncEnabled = p[Keys.SMART_BUFF_SYNC] ?: true,
             megaBoostEnabled = p[Keys.MEGA_BOOST] ?: false,
             holdOnSproutOrPuff = p[Keys.HOLD_SPROUT_PUFF] ?: true,
+            puffshroomChainEnabled = p[Keys.PUFFSHROOM_CHAIN] ?: true,
+            viciousNightHuntEnabled = p[Keys.VICIOUS_NIGHT_HUNT] ?: true,
             memoryMatchEnabled = p[Keys.MEMORY_MATCH] ?: true,
             stumpSnailParkMode = p[Keys.STUMP_SNAIL] ?: false,
             balloonBlessingCheckEnabled = p[Keys.BALLOON_BLESSING] ?: true,
+            balloonBlessingDecayGuardEnabled = p[Keys.BALLOON_DECAY_GUARD] ?: true,
             windShrineEnabled = p[Keys.WIND_SHRINE] ?: false,
             windShrineItem = p[Keys.WIND_SHRINE_ITEM] ?: "Cloud Vial",
             stickerStackEnabled = p[Keys.STICKER_STACK] ?: false,
@@ -212,16 +240,23 @@ class CalibrationStore(private val context: Context) {
         context.calibrationDataStore.edit { p ->
             p[Keys.AUTO_CONVERT] = settings.autoConvertEnabled
             p[Keys.BAG_THRESHOLD] = settings.bagConvertThresholdPercent
+            p[Keys.BACKPACK_OCR_MODE] = settings.backpackOcrTextMode
             p[Keys.AUTO_SPRINKLER] = settings.autoSprinklerEnabled
             p[Keys.SPRINKLER_TYPE] = settings.sprinklerType
+            p[Keys.SPRINKLER_ANCHOR_LOCK] = settings.sprinklerAnchorLockEnabled
+            p[Keys.DYNAMIC_HEATMAP] = settings.dynamicHeatmapEnabled
             p[Keys.AUTO_PATHING] = settings.autoPathingEnabled
             p[Keys.FOLLOW_QUEST_OCR] = settings.followQuestOcrField
             p[Keys.AUTO_ITEMS] = settings.autoItemsEnabled
+            p[Keys.SMART_BUFF_SYNC] = settings.smartBuffSyncEnabled
             p[Keys.MEGA_BOOST] = settings.megaBoostEnabled
             p[Keys.HOLD_SPROUT_PUFF] = settings.holdOnSproutOrPuff
+            p[Keys.PUFFSHROOM_CHAIN] = settings.puffshroomChainEnabled
+            p[Keys.VICIOUS_NIGHT_HUNT] = settings.viciousNightHuntEnabled
             p[Keys.MEMORY_MATCH] = settings.memoryMatchEnabled
             p[Keys.STUMP_SNAIL] = settings.stumpSnailParkMode
             p[Keys.BALLOON_BLESSING] = settings.balloonBlessingCheckEnabled
+            p[Keys.BALLOON_DECAY_GUARD] = settings.balloonBlessingDecayGuardEnabled
             p[Keys.WIND_SHRINE] = settings.windShrineEnabled
             p[Keys.WIND_SHRINE_ITEM] = settings.windShrineItem
             p[Keys.STICKER_STACK] = settings.stickerStackEnabled
@@ -237,16 +272,23 @@ class CalibrationStore(private val context: Context) {
 data class WorldPersistedSettings(
     val autoConvertEnabled: Boolean = true,
     val bagConvertThresholdPercent: Int = 95,
+    val backpackOcrTextMode: Boolean = false,
     val autoSprinklerEnabled: Boolean = true,
     val sprinklerType: String = "Supreme Saturator",
+    val sprinklerAnchorLockEnabled: Boolean = true,
+    val dynamicHeatmapEnabled: Boolean = true,
     val autoPathingEnabled: Boolean = true,
     val followQuestOcrField: Boolean = true,
     val autoItemsEnabled: Boolean = true,
+    val smartBuffSyncEnabled: Boolean = true,
     val megaBoostEnabled: Boolean = false,
     val holdOnSproutOrPuff: Boolean = true,
+    val puffshroomChainEnabled: Boolean = true,
+    val viciousNightHuntEnabled: Boolean = true,
     val memoryMatchEnabled: Boolean = true,
     val stumpSnailParkMode: Boolean = false,
     val balloonBlessingCheckEnabled: Boolean = true,
+    val balloonBlessingDecayGuardEnabled: Boolean = true,
     val windShrineEnabled: Boolean = false,
     val windShrineItem: String = "Cloud Vial",
     val stickerStackEnabled: Boolean = false,

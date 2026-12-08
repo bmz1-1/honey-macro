@@ -219,6 +219,35 @@ fun AnalyticsScreen(
                         modifier = Modifier.weight(1f)
                     )
                 }
+                Spacer(Modifier.height(8.dp))
+                val avgPerConv = if (runtimeState.conversionsCompleted > 0L) {
+                    runtimeState.honeyEarned / runtimeState.conversionsCompleted
+                } else {
+                    0L
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    MonoStatChip(
+                        label = "Converts",
+                        value = runtimeState.conversionsCompleted.toString(),
+                        accent = HoneyGlow,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MonoStatChip(
+                        label = "Avg / Conv",
+                        value = MacroEngine.formatCompactNumber(avgPerConv),
+                        accent = CyanDrift,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MonoStatChip(
+                        label = "Shield Score",
+                        value = "${runtimeState.antiBanSafetyScore}%",
+                        accent = EmeraldSafe,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
             }
         }
 

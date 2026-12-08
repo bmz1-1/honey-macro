@@ -4,6 +4,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import com.example.model.DeviceCalibration
 import com.example.model.MacroCatalog
+import com.example.model.MacroProfile
 import com.example.model.ScreenPoint
 import com.example.model.ScreenRegion
 import com.example.model.VisionTelemetryState
@@ -25,10 +26,21 @@ object ScreenVisionEngine {
     private var currentCalibration = DeviceCalibration()
 
     @Volatile
+    private var activeProfileForOcr = MacroProfile()
+
+    @Volatile
+    private var chatWatchKeyword: String = ""
+
+    @Volatile
     private var lastOcrTimestampMs = 0L
 
     @Volatile
     var visionFrameIntervalMs: Long = 480L
+
+    private var previousFingerprint: FloatArray? = null
+    private var frozenSinceMs: Long = 0L
+    private var nightConsecutiveFrames: Int = 0
+    private val quadrantHeat = FloatArray(4) // 0=NW, 1=NE, 2=SE, 3=SW
 
     private val textRecognizer by lazy {
         TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
@@ -38,7 +50,21 @@ object ScreenVisionEngine {
         currentCalibration = calibration
     }
 
+    fun updateActiveProfile(profile: MacroProfile) {
+        activeProfileForOcr = profile
+    }
+
+    fun updateChatWatchKeyword(keyword: String) {
+        chatWatchKeyword = keyword.trim()
+    }
+
     fun setProjectionActive(active: Boolean) {
+        if (!active) {
+            previousFingerprint = null
+            frozenSinceMs = 0L
+            nightConsecutiveFrames = 0
+            quadrantHeat.fill(0f)
+        }
         _visionState.update {
             if (active) {
                 it.copy(projectionActive = true)
@@ -53,9 +79,12 @@ object ScreenVisionEngine {
         val cal = currentCalibration
 
         val bagPercent = analyzeBackpackFillPercent(bitmap, cal.backpackBarRegion)
-        val (tokenCount, nearestToken, tokenType) = detectPriorityTokens(bitmap, cal.playAreaRegion)
+        val (tokenCount, nearestToken, tokenType, hottestQuad) = detectPriorityTokensAndHeatmap(bitmap, cal.playAreaRegion)
         val (driftX, driftY) = estimateOpticalPerimeterDrift(bitmap, cal.playAreaRegion)
         val (hsvRareDetected, hsvRareLabel) = detectSproutOrPuffshroomAura(bitmap, cal.playAreaRegion)
+        val nightNow = detectNightSky(bitmap)
+        val sprinklerPos = detectSprinklerAnchor(bitmap, cal.playAreaRegion)
+        val frozenSec = updateFrozenWatchdog(bitmap, cal.playAreaRegion, startMs)
 
         _visionState.update {
             val ocrOrHsvRare = hsvRareDetected || it.rareEventLabel.contains("OCR:", ignoreCase = true)
@@ -74,16 +103,118 @@ object ScreenVisionEngine {
                 opticalDriftVectorY = driftY,
                 sproutOrPuffDetected = ocrOrHsvRare,
                 rareEventLabel = resolvedLabel,
+                nightDetected = nightNow,
+                sprinklerAnchorNormalized = sprinklerPos,
+                hottestPlayQuadrant = hottestQuad,
+                screenFrozenSeconds = frozenSec,
+                screenFrozenDetected = frozenSec >= 45,
                 lastFrameProcessedMs = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
             )
         }
 
-        // Run on-device ML Kit OCR every ~1.4 seconds for Reconnect dialogs & Quest tracker
+        // Run on-device ML Kit OCR every ~1.4 seconds for Reconnect, Quest, Honey, Bag, Prompt, Chat, Upgrades
         val now = System.currentTimeMillis()
         if (now - lastOcrTimestampMs >= 1400L) {
             lastOcrTimestampMs = now
             runOcrChecks(bitmap, cal)
         }
+    }
+
+    private fun updateFrozenWatchdog(bitmap: Bitmap, playArea: ScreenRegion, nowMs: Long): Int {
+        val fp = FloatArray(16)
+        var idx = 0
+        for (ry in 0 until 4) {
+            val ny = (playArea.y + playArea.height * (0.15f + ry * 0.23f)).coerceIn(0.05f, 0.95f)
+            val py = (ny * bitmap.height).toInt().coerceIn(0, bitmap.height - 1)
+            for (rx in 0 until 4) {
+                val nx = (playArea.x + playArea.width * (0.15f + rx * 0.23f)).coerceIn(0.05f, 0.95f)
+                val px = (nx * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
+                fp[idx++] = Color.luminance(bitmap.getPixel(px, py))
+            }
+        }
+        val prev = previousFingerprint
+        previousFingerprint = fp
+        if (prev == null) {
+            frozenSinceMs = nowMs
+            return 0
+        }
+        var maxDiff = 0f
+        for (i in 0 until 16) {
+            val d = abs(fp[i] - prev[i])
+            if (d > maxDiff) maxDiff = d
+        }
+        if (maxDiff < 0.014f) {
+            if (frozenSinceMs == 0L) frozenSinceMs = nowMs
+            return ((nowMs - frozenSinceMs) / 1000L).toInt().coerceAtLeast(0)
+        } else {
+            frozenSinceMs = nowMs
+            return 0
+        }
+    }
+
+    private fun detectNightSky(bitmap: Bitmap): Boolean {
+        val topY = (bitmap.height * 0.03f).toInt().coerceIn(0, (bitmap.height - 2).coerceAtLeast(0))
+        val lowY = (bitmap.height * 0.14f).toInt().coerceIn(topY + 1, bitmap.height - 1)
+        val startX = (bitmap.width * 0.22f).toInt().coerceIn(0, (bitmap.width - 2).coerceAtLeast(0))
+        val endX = (bitmap.width * 0.78f).toInt().coerceIn(startX + 1, bitmap.width - 1)
+        val stepX = ((endX - startX) / 10).coerceAtLeast(6)
+        val stepY = ((lowY - topY) / 3).coerceAtLeast(4)
+
+        var darkBlueHits = 0
+        var samples = 0
+        var y = topY
+        while (y <= lowY) {
+            var x = startX
+            while (x <= endX) {
+                val px = bitmap.getPixel(x, y)
+                val luma = Color.luminance(px)
+                val r = Color.red(px)
+                val b = Color.blue(px)
+                samples++
+                if (luma < 0.27f && b >= r + 6) {
+                    darkBlueHits++
+                }
+                x += stepX
+            }
+            y += stepY
+        }
+        val isNightFrame = samples > 0 && darkBlueHits * 100 >= samples * 58
+        nightConsecutiveFrames = if (isNightFrame) (nightConsecutiveFrames + 1).coerceAtMost(5) else 0
+        return nightConsecutiveFrames >= 3
+    }
+
+    private fun detectSprinklerAnchor(bitmap: Bitmap, playArea: ScreenRegion): ScreenPoint? {
+        val startX = ((playArea.x + playArea.width * 0.15f) * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
+        val endX = ((playArea.x + playArea.width * 0.85f) * bitmap.width).toInt().coerceIn(startX + 1, bitmap.width)
+        val startY = ((playArea.y + playArea.height * 0.15f) * bitmap.height).toInt().coerceIn(0, bitmap.height - 1)
+        val endY = ((playArea.y + playArea.height * 0.85f) * bitmap.height).toInt().coerceIn(startY + 1, bitmap.height)
+        val stepX = ((endX - startX) / 20).coerceAtLeast(5)
+        val stepY = ((endY - startY) / 16).coerceAtLeast(5)
+        val hsv = FloatArray(3)
+        var sumX = 0f
+        var sumY = 0f
+        var hits = 0
+
+        var y = startY
+        while (y < endY) {
+            var x = startX
+            while (x < endX) {
+                Color.colorToHSV(bitmap.getPixel(x, y), hsv)
+                val hue = hsv[0]
+                val sat = hsv[1]
+                val v = hsv[2]
+                val isSprinklerSpray = (v > 0.90f && sat < 0.22f) || (v > 0.86f && sat in 0.15f..0.52f && hue in 175f..212f)
+                if (isSprinklerSpray) {
+                    sumX += x.toFloat() / bitmap.width
+                    sumY += y.toFloat() / bitmap.height
+                    hits++
+                }
+                x += stepX
+            }
+            y += stepY
+        }
+        if (hits < 5) return null
+        return ScreenPoint((sumX / hits).coerceIn(0.05f, 0.95f), (sumY / hits).coerceIn(0.05f, 0.95f))
     }
 
     private fun analyzeBackpackFillPercent(bitmap: Bitmap, region: ScreenRegion): Int {
@@ -92,31 +223,49 @@ object ScreenVisionEngine {
         val right = ((region.x + region.width) * bitmap.width).toInt().coerceIn(left + 1, bitmap.width)
         val bottom = ((region.y + region.height) * bitmap.height).toInt().coerceIn(top + 1, bitmap.height)
 
-        val midY = (top + bottom) / 2
-        val sampleCols = 32
-        var filledCols = 0
+        val rowFractions = listOf(0.28f, 0.50f, 0.72f)
+        val sampleCols = 40
+        var lastFilledIndex = -1
+        var contiguousCount = 0
         val hsv = FloatArray(3)
 
         for (i in 0 until sampleCols) {
             val px = (left + ((right - left) * i) / sampleCols).coerceIn(0, bitmap.width - 1)
-            val color = bitmap.getPixel(px, midY)
-            Color.colorToHSV(color, hsv)
-            val sat = hsv[1]
-            val valBright = hsv[2]
-            // BSS capacity bar fills with warm yellow/orange/red/green/white-bright saturation vs dark empty background
-            if (valBright > 0.48f && sat > 0.35f) {
-                filledCols++
-            } else {
+            var colFilled = false
+            for (rf in rowFractions) {
+                val py = (top + ((bottom - top) * rf).toInt()).coerceIn(top, (bottom - 1).coerceAtLeast(top))
+                Color.colorToHSV(bitmap.getPixel(px, py), hsv)
+                val sat = hsv[1]
+                val valBright = hsv[2]
+                if (valBright > 0.46f && sat > 0.34f) {
+                    colFilled = true
+                    break
+                }
+            }
+            if (colFilled) {
+                contiguousCount++
+                if (contiguousCount >= 2 || i <= 2) {
+                    lastFilledIndex = i
+                }
+            } else if (i - lastFilledIndex > 4) {
                 break
             }
         }
-        return ((filledCols * 100f) / sampleCols).toInt().coerceIn(0, 100)
+        if (lastFilledIndex < 0) return 0
+        return (((lastFilledIndex + 1) * 100f) / sampleCols).toInt().coerceIn(0, 100)
     }
 
-    private fun detectPriorityTokens(
+    private data class TokenHeatmapResult(
+        val count: Int,
+        val nearest: ScreenPoint?,
+        val nearestType: String,
+        val hottestQuadrant: String
+    )
+
+    private fun detectPriorityTokensAndHeatmap(
         bitmap: Bitmap,
         playArea: ScreenRegion
-    ): Triple<Int, ScreenPoint?, String> {
+    ): TokenHeatmapResult {
         val startX = (playArea.x * bitmap.width).toInt().coerceIn(0, bitmap.width - 1)
         val endX = ((playArea.x + playArea.width) * bitmap.width).toInt().coerceIn(startX + 1, bitmap.width)
         val startY = (playArea.y * bitmap.height).toInt().coerceIn(0, bitmap.height - 1)
@@ -131,8 +280,10 @@ object ScreenVisionEngine {
         var bestPoint: ScreenPoint? = null
         var bestType = "NONE"
 
-        val centerX = bitmap.width * 0.5f
-        val centerY = bitmap.height * 0.5f
+        val centerX = (startX + endX) * 0.5f
+        val centerY = (startY + endY) * 0.5f
+
+        for (i in 0 until 4) quadrantHeat[i] *= 0.80f
 
         var y = startY
         while (y < endY) {
@@ -146,7 +297,7 @@ object ScreenVisionEngine {
 
                 if (sat > 0.72f && v > 0.80f) {
                     val tokenType = when {
-                        hue in 175f..215f -> "LINK"
+                        hue in 175f..242f -> "LINK"
                         hue in 285f..355f || hue in 0f..14f -> "MYTHIC"
                         hue in 38f..62f -> "ABILITY"
                         hue in 95f..150f -> "HASTE"
@@ -154,7 +305,15 @@ object ScreenVisionEngine {
                     }
                     if (tokenType != "NONE") {
                         count++
-                        val distNorm = (abs(x - centerX) + abs(y - centerY)) / bitmap.width.toFloat()
+                        val qIdx = when {
+                            x < centerX && y < centerY -> 0 // NW
+                            x >= centerX && y < centerY -> 1 // NE
+                            x >= centerX && y >= centerY -> 2 // SE
+                            else -> 3 // SW
+                        }
+                        quadrantHeat[qIdx] += 1f
+
+                        val distNorm = (abs(x - bitmap.width * 0.5f) + abs(y - bitmap.height * 0.5f)) / bitmap.width.toFloat()
                         val priorityBonus = when (tokenType) {
                             "LINK" -> 2.4f
                             "MYTHIC" -> 2.2f
@@ -174,7 +333,33 @@ object ScreenVisionEngine {
             y += stepY
         }
 
-        return Triple((count / 4).coerceAtMost(24), bestPoint, bestType)
+        var maxHeatIdx = 0
+        var maxHeatVal = 0f
+        var totalHeat = 0f
+        for (i in 0 until 4) {
+            totalHeat += quadrantHeat[i]
+            if (quadrantHeat[i] > maxHeatVal) {
+                maxHeatVal = quadrantHeat[i]
+                maxHeatIdx = i
+            }
+        }
+        val hottestQuad = if (totalHeat < 6f) {
+            "CENTER"
+        } else {
+            when (maxHeatIdx) {
+                0 -> "NW"
+                1 -> "NE"
+                2 -> "SE"
+                else -> "SW"
+            }
+        }
+
+        return TokenHeatmapResult(
+            count = (count / 4).coerceAtMost(24),
+            nearest = bestPoint,
+            nearestType = bestType,
+            hottestQuadrant = hottestQuad
+        )
     }
 
     private fun estimateOpticalPerimeterDrift(
@@ -240,8 +425,20 @@ object ScreenVisionEngine {
         }
     }
 
+    private val knownBssBeeNames = listOf(
+        "Buoyant", "Tadpole", "Fuzzy", "Spicy", "Precise", "Vector",
+        "Diamond", "Frosty", "Bubble", "Ninja", "Music", "Commander",
+        "Looker", "Bumble", "Cool", "Shocked", "Hasty", "Carpenter",
+        "Baby", "Shy", "Riley", "Demon", "Rage", "Rad", "Brave",
+        "Lion", "Honey", "Basic", "Tabby", "Gummy", "Festive",
+        "Vicious", "Cobalt", "Crimson", "Photon", "Windy", "Bear", "Digital"
+    )
+
     private fun runOcrChecks(bitmap: Bitmap, cal: DeviceCalibration) {
-        // 1. Reconnect / Disconnect Dialog Region OCR
+        val profileSnapshot = activeProfileForOcr
+        val watchKeywordLower = chatWatchKeyword.lowercase()
+
+        // 1. Center Dialog OCR: Disconnect / Hive Roll / Gifted / Mutation / Amulet / Robo Cards
         val reconnCrop = safeCrop(bitmap, cal.reconnectDialogRegion)
         if (reconnCrop != null) {
             textRecognizer.process(InputImage.fromBitmap(reconnCrop, 0))
@@ -252,38 +449,111 @@ object ScreenVisionEngine {
                         lower.contains("reconnect") ||
                         lower.contains("error code") ||
                         lower.contains("lost connection")
-                    _visionState.update { it.copy(disconnectDetected = disconnected) }
+
+                    val isRollBanner = lower.contains("transformed") ||
+                        lower.contains("royal jelly") ||
+                        lower.contains("hatched") ||
+                        lower.contains("gifted") ||
+                        lower.contains("mythic")
+                    val matchedBee = if (isRollBanner) {
+                        knownBssBeeNames.firstOrNull { lower.contains(it.lowercase()) }
+                            ?: if (lower.contains("mythic")) "Mythic" else ""
+                    } else {
+                        ""
+                    }
+                    val gifted = isRollBanner && lower.contains("gifted")
+                    val becameGifted = lower.contains("became gifted") || lower.contains("now gifted")
+
+                    val mutMatch = if (lower.contains("mutat") || lower.contains("bar") || lower.contains("ability") ||
+                        lower.contains("convert") || lower.contains("attack") || lower.contains("gather")
+                    ) {
+                        when {
+                            lower.contains("convert") -> "convert"
+                            lower.contains("bar") -> "bar"
+                            lower.contains("ability") -> "ability"
+                            lower.contains("gather") -> "gather"
+                            lower.contains("attack") -> "attack"
+                            else -> ""
+                        }
+                    } else {
+                        ""
+                    }
+
+                    val amuletRec = MacroCatalog.evaluateAmuletText(raw, profileSnapshot)
+                    val roboRec = if (lower.contains("robo") || lower.contains("upgrade") ||
+                        lower.contains("challenge") || lower.contains("round ")
+                    ) {
+                        MacroCatalog.recommendRoboCard(raw, profileSnapshot)
+                    } else {
+                        ""
+                    }
+
+                    _visionState.update {
+                        it.copy(
+                            disconnectDetected = disconnected,
+                            hiveRollBeeDetected = if (matchedBee.isNotEmpty()) matchedBee else "",
+                            hiveRollIsGifted = gifted,
+                            becameGiftedDetected = becameGifted,
+                            mutationDetected = mutMatch,
+                            amuletRollRecommendation = amuletRec,
+                            roboUpgradeRecommendation = roboRec
+                        )
+                    }
                 }
                 .addOnCompleteListener {
                     if (!reconnCrop.isRecycled) reconnCrop.recycle()
                 }
         }
 
-        // 2. Quest Tracker + Rare Event Banner OCR
+        // 2. Quest Tracker + Rare Event Banner + Boost + Puffshroom Chain + Chat Mention OCR
         val questCrop = safeCrop(bitmap, cal.questTrackerRegion)
         if (questCrop != null) {
             textRecognizer.process(InputImage.fromBitmap(questCrop, 0))
                 .addOnSuccessListener { visionText ->
                     val raw = visionText.text.trim()
-                    if (raw.isNotEmpty()) {
-                        val lower = raw.lowercase()
-                        val complete = lower.contains("complete") || lower.contains("claim") || lower.contains("talk to")
-                        val detectedField = MacroCatalog.fields.firstOrNull { field ->
-                            val shortName = field.substringBefore(" ").lowercase()
-                            lower.contains(shortName)
-                        }
-                        val rareKeyword = listOf("sprout", "puffshroom", "gummy", "mythic", "legendary", "festive")
-                            .firstOrNull { lower.contains(it) }
-                        _visionState.update {
-                            val ocrLabel = rareKeyword?.let { kw -> "OCR: ${kw.replaceFirstChar { c -> c.uppercase() }}" } ?: ""
-                            it.copy(
-                                questTextDetected = raw.lines().take(2).joinToString(" • ").take(80),
-                                questCompleteDetected = complete,
-                                detectedFieldFromOcr = detectedField,
-                                sproutOrPuffDetected = rareKeyword != null || it.sproutOrPuffDetected,
-                                rareEventLabel = if (ocrLabel.isNotEmpty()) ocrLabel else it.rareEventLabel
-                            )
-                        }
+                    val lower = raw.lowercase()
+                    val complete = lower.contains("complete") || lower.contains("claim") || lower.contains("talk to")
+                    val detectedField = MacroCatalog.fields.firstOrNull { field ->
+                        val shortName = field.substringBefore(" ").lowercase()
+                        lower.contains(shortName)
+                    }
+                    val rareKeyword = listOf("sprout", "puffshroom", "gummy", "mythic", "legendary", "festive")
+                        .firstOrNull { lower.contains(it) }
+                    val puffField = if (lower.contains("puffshroom")) detectedField else null
+
+                    val boostLabel = when {
+                        lower.contains("field boost") || lower.contains("x2") || lower.contains("x3") || lower.contains("x4") ->
+                            "Field Boost"
+                        lower.contains("cloud") || lower.contains("winds") -> "Cloud Winds"
+                        lower.contains("super smoothie") -> "Super Smoothie"
+                        lower.contains("festive") -> "Festive Blessing"
+                        else -> ""
+                    }
+
+                    val hasDefaultChatCue = lower.contains("whisper") ||
+                        lower.contains("macro?") ||
+                        lower.contains("bot?") ||
+                        lower.contains("are you there") ||
+                        lower.contains("[team]") ||
+                        lower.contains("trade?")
+                    val hasCustomCue = watchKeywordLower.isNotBlank() && lower.contains(watchKeywordLower)
+                    val chatMention = hasDefaultChatCue || hasCustomCue
+                    val chatSnippet = if (chatMention) raw.lines().take(2).joinToString(" ").take(64) else ""
+
+                    _visionState.update {
+                        val ocrLabel = rareKeyword?.let { kw -> "OCR: ${kw.replaceFirstChar { c -> c.uppercase() }}" } ?: ""
+                        it.copy(
+                            questTextDetected = if (raw.isNotEmpty()) raw.lines().take(2).joinToString(" • ").take(80) else it.questTextDetected,
+                            questCompleteDetected = if (raw.isNotEmpty()) complete else it.questCompleteDetected,
+                            detectedFieldFromOcr = detectedField ?: it.detectedFieldFromOcr,
+                            puffshroomNextField = puffField,
+                            sproutOrPuffDetected = rareKeyword != null || it.sproutOrPuffDetected,
+                            rareEventLabel = if (ocrLabel.isNotEmpty()) ocrLabel else it.rareEventLabel,
+                            activeBoostDetected = boostLabel.isNotEmpty(),
+                            activeBoostLabel = boostLabel,
+                            chatMentionDetected = chatMention,
+                            chatAlertSnippet = chatSnippet
+                        )
                     }
                 }
                 .addOnCompleteListener {
@@ -314,6 +584,85 @@ object ScreenVisionEngine {
                     if (!honeyCrop.isRecycled) honeyCrop.recycle()
                 }
         }
+
+        // 4. Calibrated Prompt Button OCR ([E] Talk / Make Honey / Claim / Donate / Blend)
+        val promptCrop = safeCrop(bitmap, cal.promptButtonRegion)
+        if (promptCrop != null) {
+            textRecognizer.process(InputImage.fromBitmap(promptCrop, 0))
+                .addOnSuccessListener { visionText ->
+                    val lower = visionText.text.lowercase()
+                    val prompt = when {
+                        lower.contains("make honey") -> "MAKE_HONEY"
+                        lower.contains("talk") -> "TALK"
+                        lower.contains("claim") || lower.contains("collect") -> "CLAIM"
+                        lower.contains("donate") -> "DONATE"
+                        lower.contains("blend") || lower.contains("craft") -> "BLEND"
+                        else -> ""
+                    }
+                    _visionState.update { it.copy(promptActionDetected = prompt) }
+                }
+                .addOnCompleteListener {
+                    if (!promptCrop.isRecycled) promptCrop.recycle()
+                }
+        }
+
+        // 5. Backpack Text Fraction OCR Fallback (Future-Proof UI Mode)
+        val bagCrop = safeCrop(bitmap, cal.backpackBarRegion)
+        if (bagCrop != null) {
+            textRecognizer.process(InputImage.fromBitmap(bagCrop, 0))
+                .addOnSuccessListener { visionText ->
+                    val frac = parseBackpackFraction(visionText.text)
+                    if (frac != null) {
+                        _visionState.update {
+                            it.copy(
+                                backpackOcrFractionText = frac.first,
+                                backpackOcrFillPercent = frac.second
+                            )
+                        }
+                    } else {
+                        _visionState.update {
+                            it.copy(backpackOcrFractionText = "", backpackOcrFillPercent = null)
+                        }
+                    }
+                }
+                .addOnCompleteListener {
+                    if (!bagCrop.isRecycled) bagCrop.recycle()
+                }
+        }
+    }
+
+    internal fun parseBackpackFraction(raw: String): Pair<String, Int>? {
+        val cleaned = raw
+            .replace("O", "0")
+            .replace("o", "0")
+            .replace("l", "1")
+            .replace("I", "1")
+        val match = Regex("""(\d[\d,.]*\s*[KMBT]?)\s*/\s*(\d[\d,.]*\s*[KMBT]?)""", RegexOption.IGNORE_CASE)
+            .find(cleaned) ?: return null
+        val cur = parseCompactToken(match.groupValues[1]) ?: return null
+        val max = parseCompactToken(match.groupValues[2]) ?: return null
+        if (max <= 0.0) return null
+        val pct = ((cur / max) * 100.0).toInt().coerceIn(0, 100)
+        val label = "${match.groupValues[1].trim()}/${match.groupValues[2].trim()}".take(24)
+        return label to pct
+    }
+
+    private fun parseCompactToken(rawToken: String): Double? {
+        val compact = rawToken.replace(" ", "").trim()
+        val match = Regex("""(\d+(?:[.,]\d+)?)([KMBT])?""", RegexOption.IGNORE_CASE).find(compact)
+            ?: return null
+        val numStr = match.groupValues[1]
+        val suffix = match.groupValues[2].uppercase()
+        val normalizedNum = if (suffix.isEmpty()) numStr.replace(",", "") else numStr.replace(",", ".")
+        val base = normalizedNum.toDoubleOrNull() ?: return null
+        val mult = when (suffix) {
+            "K" -> 1_000.0
+            "M" -> 1_000_000.0
+            "B" -> 1_000_000_000.0
+            "T" -> 1_000_000_000_000.0
+            else -> 1.0
+        }
+        return base * mult
     }
 
     internal fun parseBssHoneyCounter(raw: String): Long? {
@@ -360,3 +709,4 @@ object ScreenVisionEngine {
         }
     }
 }
+

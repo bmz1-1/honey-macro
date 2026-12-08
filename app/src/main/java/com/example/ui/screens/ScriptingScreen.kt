@@ -1,11 +1,7 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -21,7 +17,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
@@ -46,18 +41,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.example.R
 import com.example.engine.ScriptParseResult
 import com.example.model.MacroCatalog
 import com.example.model.MacroScript
@@ -69,7 +59,6 @@ import com.example.ui.components.BronzePrimaryButton
 import com.example.ui.components.StatusPillBadge
 import com.example.ui.theme.BronzeBright
 import com.example.ui.theme.BronzeDark
-import com.example.ui.theme.BronzeOutlineBrush
 import com.example.ui.theme.BronzePrimary
 import com.example.ui.theme.CoralAlert
 import com.example.ui.theme.CreamMuted
@@ -78,7 +67,6 @@ import com.example.ui.theme.CreamSecondary
 import com.example.ui.theme.CyanDrift
 import com.example.ui.theme.EmeraldSafe
 import com.example.ui.theme.EspressoDeepest
-import com.example.ui.theme.EspressoObsidian
 import com.example.ui.theme.HoneyGlow
 import com.example.ui.theme.HoneyGold
 import com.example.ui.theme.JetBrainsMonoFamily
@@ -138,56 +126,35 @@ fun ScriptingScreen(
         "WAIT SECONDS=3;" to "+ WAIT"
     )
 
+    var showCommands by remember { mutableStateOf(false) }
+
     LazyColumn(
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 110.dp),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        // Header Blueprint Card
+        // Clean Compact Header
         item {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(126.dp)
-                    .clip(RoundedCornerShape(20.dp))
-                    .border(1.5.dp, BronzeOutlineBrush, RoundedCornerShape(20.dp))
-            ) {
-                Image(
-                    painter = painterResource(id = R.drawable.img_macro_blueprint),
-                    contentDescription = "Custom macro scripting blueprint",
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    EspressoObsidian.copy(alpha = 0.94f),
-                                    EspressoDeepest.copy(alpha = 0.55f)
-                                )
-                            )
-                        )
-                )
-                Column(
-                    verticalArrangement = Arrangement.SpaceBetween,
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp)
+            BronzePanelCard(highlighted = true) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    StatusPillBadge(text = "CUSTOM AFK SCRIPTING DSL", accentColor = HoneyGlow)
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = "Script Studio",
-                            style = MaterialTheme.typography.headlineSmall,
-                            color = CreamPrimary
+                            style = MaterialTheme.typography.titleLarge,
+                            color = HoneyGlow
                         )
                         Text(
-                            text = "Author long-term AFK loops with built-in anti-ban & drift guards.",
+                            text = "Create or run custom AFK routines with anti-ban jitter.",
                             style = MaterialTheme.typography.bodySmall,
                             color = CreamSecondary
                         )
+                    }
+                    if (selectedScriptId != null) {
+                        StatusPillBadge(text = "CUSTOM ACTIVE", accentColor = EmeraldSafe)
                     }
                 }
             }
@@ -320,28 +287,44 @@ fun ScriptingScreen(
                 }
 
                 Spacer(Modifier.height(10.dp))
-                Text(
-                    text = "INSERT INSTRUCTION",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = BronzeBright
-                )
-                Spacer(Modifier.height(6.dp))
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState())
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    snippetTokens.forEach { (line, label) ->
-                        BronzeChipButton(
-                            label = label,
-                            selected = false,
-                            onClick = {
-                                val updated = if (editingScript.scriptBody.isBlank()) line
-                                else "${editingScript.scriptBody.trimEnd()}\n$line"
-                                editingScript = editingScript.copy(scriptBody = updated.take(4000))
-                            }
+                    Text(
+                        text = "DSL COMMAND SNIPPETS",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BronzeBright
+                    )
+                    BronzeOutlinedButton(
+                        onClick = { showCommands = !showCommands },
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                        modifier = Modifier.testTag("script_toggle_snippets_button")
+                    ) {
+                        Text(
+                            text = if (showCommands) "Hide Commands" else "+ Insert Command",
+                            style = MaterialTheme.typography.labelSmall
                         )
+                    }
+                }
+                if (showCommands) {
+                    Spacer(Modifier.height(8.dp))
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        snippetTokens.forEach { (line, label) ->
+                            BronzeChipButton(
+                                label = label,
+                                selected = false,
+                                onClick = {
+                                    val updated = if (editingScript.scriptBody.isBlank()) line
+                                    else "${editingScript.scriptBody.trimEnd()}\n$line"
+                                    editingScript = editingScript.copy(scriptBody = updated.take(4000))
+                                }
+                            )
+                        }
                     }
                 }
 

@@ -7,11 +7,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AfkPreferencesStore
 import com.example.data.CalibrationStore
+import com.example.data.CustomPathStore
 import com.example.data.MacroRepository
 import com.example.data.WorldPersistedSettings
 import com.example.engine.ConfigBackupCodec
 import com.example.engine.MacroEngine
 import com.example.engine.MacroScriptParser
+import com.example.engine.PathStep
 import com.example.engine.ScreenVisionEngine
 import com.example.engine.ScriptParseResult
 import com.example.model.AfkPreferences
@@ -64,6 +66,7 @@ class MacroViewModel(
     private val repository: MacroRepository,
     private val preferencesStore: AfkPreferencesStore,
     private val calibrationStore: CalibrationStore,
+    private val customPathStore: CustomPathStore,
     private val currentUserId: String
 ) : ViewModel() {
 
@@ -76,6 +79,13 @@ class MacroViewModel(
             scope = viewModelScope,
             started = SharingStarted.Eagerly,
             initialValue = DeviceCalibration()
+        )
+
+    val customRoutes: StateFlow<Map<String, List<PathStep>>> = customPathStore.routes
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.Eagerly,
+            initialValue = emptyMap()
         )
 
     val profilesState: StateFlow<UiState<List<MacroProfile>>> = repository.observeProfiles(currentUserId)
@@ -145,6 +155,11 @@ class MacroViewModel(
     private val _selectedScriptId = MutableStateFlow<String?>(null)
     val selectedScriptId: StateFlow<String?> = _selectedScriptId.asStateFlow()
 
+    private val _liveCalibrationOverlayActive = MutableStateFlow(
+        HoneyMacroAccessibilityService.instance?.isCalibrationOverlayActive() == true
+    )
+    val liveCalibrationOverlayActive: StateFlow<Boolean> = _liveCalibrationOverlayActive.asStateFlow()
+
     private val _bannerMessage = MutableStateFlow<String?>(null)
     val bannerMessage: StateFlow<String?> = _bannerMessage.asStateFlow()
 
@@ -165,6 +180,11 @@ class MacroViewModel(
         viewModelScope.launch {
             preferencesStore.preferences.collect { prefs ->
                 MacroEngine.applyAfkPreferences(prefs)
+            }
+        }
+        viewModelScope.launch {
+            customPathStore.routes.collect { routes ->
+                MacroEngine.applyCustomRoutes(routes)
             }
         }
     }
@@ -231,16 +251,23 @@ class MacroViewModel(
                 WorldPersistedSettings(
                     autoConvertEnabled = current.autoConvertEnabled,
                     bagConvertThresholdPercent = current.bagConvertThresholdPercent,
+                    backpackOcrTextMode = current.backpackOcrTextMode,
                     autoSprinklerEnabled = current.autoSprinklerEnabled,
                     sprinklerType = current.sprinklerType,
+                    sprinklerAnchorLockEnabled = current.sprinklerAnchorLockEnabled,
+                    dynamicHeatmapEnabled = current.dynamicHeatmapEnabled,
                     autoPathingEnabled = current.autoPathingEnabled,
                     followQuestOcrField = current.followQuestOcrField,
                     autoItemsEnabled = current.autoItemsEnabled,
+                    smartBuffSyncEnabled = current.smartBuffSyncEnabled,
                     megaBoostEnabled = current.megaBoostEnabled,
                     holdOnSproutOrPuff = current.holdOnSproutOrPuff,
+                    puffshroomChainEnabled = current.puffshroomChainEnabled,
+                    viciousNightHuntEnabled = current.viciousNightHuntEnabled,
                     memoryMatchEnabled = current.memoryMatchEnabled,
                     stumpSnailParkMode = current.stumpSnailParkMode,
                     balloonBlessingCheckEnabled = current.balloonBlessingCheckEnabled,
+                    balloonBlessingDecayGuardEnabled = current.balloonBlessingDecayGuardEnabled,
                     windShrineEnabled = current.windShrineEnabled,
                     windShrineItem = current.windShrineItem,
                     stickerStackEnabled = current.stickerStackEnabled,
@@ -317,16 +344,23 @@ class MacroViewModel(
         val worldSettings = WorldPersistedSettings(
             autoConvertEnabled = current.autoConvertEnabled,
             bagConvertThresholdPercent = current.bagConvertThresholdPercent,
+            backpackOcrTextMode = current.backpackOcrTextMode,
             autoSprinklerEnabled = current.autoSprinklerEnabled,
             sprinklerType = current.sprinklerType,
+            sprinklerAnchorLockEnabled = current.sprinklerAnchorLockEnabled,
+            dynamicHeatmapEnabled = current.dynamicHeatmapEnabled,
             autoPathingEnabled = current.autoPathingEnabled,
             followQuestOcrField = current.followQuestOcrField,
             autoItemsEnabled = current.autoItemsEnabled,
+            smartBuffSyncEnabled = current.smartBuffSyncEnabled,
             megaBoostEnabled = current.megaBoostEnabled,
             holdOnSproutOrPuff = current.holdOnSproutOrPuff,
+            puffshroomChainEnabled = current.puffshroomChainEnabled,
+            viciousNightHuntEnabled = current.viciousNightHuntEnabled,
             memoryMatchEnabled = current.memoryMatchEnabled,
             stumpSnailParkMode = current.stumpSnailParkMode,
             balloonBlessingCheckEnabled = current.balloonBlessingCheckEnabled,
+            balloonBlessingDecayGuardEnabled = current.balloonBlessingDecayGuardEnabled,
             windShrineEnabled = current.windShrineEnabled,
             windShrineItem = current.windShrineItem,
             stickerStackEnabled = current.stickerStackEnabled,
@@ -349,16 +383,23 @@ class MacroViewModel(
         val curWorld = WorldPersistedSettings(
             autoConvertEnabled = current.autoConvertEnabled,
             bagConvertThresholdPercent = current.bagConvertThresholdPercent,
+            backpackOcrTextMode = current.backpackOcrTextMode,
             autoSprinklerEnabled = current.autoSprinklerEnabled,
             sprinklerType = current.sprinklerType,
+            sprinklerAnchorLockEnabled = current.sprinklerAnchorLockEnabled,
+            dynamicHeatmapEnabled = current.dynamicHeatmapEnabled,
             autoPathingEnabled = current.autoPathingEnabled,
             followQuestOcrField = current.followQuestOcrField,
             autoItemsEnabled = current.autoItemsEnabled,
+            smartBuffSyncEnabled = current.smartBuffSyncEnabled,
             megaBoostEnabled = current.megaBoostEnabled,
             holdOnSproutOrPuff = current.holdOnSproutOrPuff,
+            puffshroomChainEnabled = current.puffshroomChainEnabled,
+            viciousNightHuntEnabled = current.viciousNightHuntEnabled,
             memoryMatchEnabled = current.memoryMatchEnabled,
             stumpSnailParkMode = current.stumpSnailParkMode,
             balloonBlessingCheckEnabled = current.balloonBlessingCheckEnabled,
+            balloonBlessingDecayGuardEnabled = current.balloonBlessingDecayGuardEnabled,
             windShrineEnabled = current.windShrineEnabled,
             windShrineItem = current.windShrineItem,
             stickerStackEnabled = current.stickerStackEnabled,
@@ -381,16 +422,23 @@ class MacroViewModel(
                 world.copy(
                     autoConvertEnabled = decoded.worldSettings.autoConvertEnabled,
                     bagConvertThresholdPercent = decoded.worldSettings.bagConvertThresholdPercent,
+                    backpackOcrTextMode = decoded.worldSettings.backpackOcrTextMode,
                     autoSprinklerEnabled = decoded.worldSettings.autoSprinklerEnabled,
                     sprinklerType = decoded.worldSettings.sprinklerType,
+                    sprinklerAnchorLockEnabled = decoded.worldSettings.sprinklerAnchorLockEnabled,
+                    dynamicHeatmapEnabled = decoded.worldSettings.dynamicHeatmapEnabled,
                     autoPathingEnabled = decoded.worldSettings.autoPathingEnabled,
                     followQuestOcrField = decoded.worldSettings.followQuestOcrField,
                     autoItemsEnabled = decoded.worldSettings.autoItemsEnabled,
+                    smartBuffSyncEnabled = decoded.worldSettings.smartBuffSyncEnabled,
                     megaBoostEnabled = decoded.worldSettings.megaBoostEnabled,
                     holdOnSproutOrPuff = decoded.worldSettings.holdOnSproutOrPuff,
+                    puffshroomChainEnabled = decoded.worldSettings.puffshroomChainEnabled,
+                    viciousNightHuntEnabled = decoded.worldSettings.viciousNightHuntEnabled,
                     memoryMatchEnabled = decoded.worldSettings.memoryMatchEnabled,
                     stumpSnailParkMode = decoded.worldSettings.stumpSnailParkMode,
                     balloonBlessingCheckEnabled = decoded.worldSettings.balloonBlessingCheckEnabled,
+                    balloonBlessingDecayGuardEnabled = decoded.worldSettings.balloonBlessingDecayGuardEnabled,
                     windShrineEnabled = decoded.worldSettings.windShrineEnabled,
                     windShrineItem = decoded.worldSettings.windShrineItem,
                     stickerStackEnabled = decoded.worldSettings.stickerStackEnabled,
@@ -404,10 +452,59 @@ class MacroViewModel(
             updatePreferences { decoded.safePrefs }
             MacroEngine.updateProfileConfig(decoded.profilePatch)
             saveProfile(decoded.profilePatch)
-            _bannerMessage.value = "Imported Mid-Early Blue Hive settings!"
+            _bannerMessage.value = "Imported '${decoded.profilePatch.name}' settings!"
         }.onFailure { err ->
             _bannerMessage.value = "Invalid config JSON: ${err.message ?: "Parse error"}"
         }
+    }
+
+    fun applyHivePreset(preset: MacroCatalog.HivePreset, currentProfile: MacroProfile) {
+        val patchedProfile = currentProfile.copy(
+            name = preset.profileName,
+            targetField = preset.targetField,
+            fieldRotationEnabled = preset.fieldRotationEnabled,
+            rotationFields = preset.rotationFields,
+            rotationMinutesPerField = preset.rotationMinutesPerField,
+            gatherPattern = preset.gatherPattern,
+            autoQuestsEnabled = preset.autoQuestsEnabled,
+            questGivers = preset.questGivers,
+            autoTokenPickupEnabled = preset.autoTokenPickupEnabled,
+            tokenPriority = preset.tokenPriority,
+            autoHiveUpgradeEnabled = preset.autoHiveUpgradeEnabled,
+            hiveUpgradeStrategy = preset.hiveUpgradeStrategy,
+            autoGearUpgradeEnabled = preset.autoGearUpgradeEnabled,
+            gearTargetTier = preset.gearTargetTier,
+            antiBanEnabled = true,
+            jitterPercent = preset.jitterPercent,
+            bezierCurvePaths = true,
+            microBreakMinutes = preset.microBreakMinutes,
+            antiFieldDriftEnabled = true,
+            driftSensitivity = preset.driftSensitivity,
+            recalibrateEveryLoops = preset.recalibrateEveryLoops,
+            autoReconnectEnabled = true
+        )
+        updateWorldSettings { world ->
+            world.copy(
+                autoConvertEnabled = true,
+                bagConvertThresholdPercent = preset.bagConvertThresholdPercent,
+                autoSprinklerEnabled = true,
+                sprinklerType = preset.sprinklerType,
+                autoPathingEnabled = true,
+                balloonBlessingCheckEnabled = preset.balloonBlessingCheckEnabled,
+                windShrineItem = preset.windShrineItem,
+                blenderRecipe = preset.blenderRecipe,
+                nectarPriorityBalancer = true
+            )
+        }
+        updatePreferences { prefs ->
+            prefs.copy(
+                walkSpeedMultiplier = preset.walkSpeedMultiplier,
+                cameraAlignOnReset = true
+            )
+        }
+        MacroEngine.updateProfileConfig(patchedProfile)
+        saveProfile(patchedProfile)
+        _bannerMessage.value = "Applied '${preset.title}' preset!"
     }
 
     fun testDiscordWebhook(url: String) {
@@ -443,6 +540,84 @@ class MacroViewModel(
             _bannerMessage.value = "Dispatched test touch at ${target.label}"
         } else {
             _bannerMessage.value = "Enable Honey Macro Accessibility Service in Config to test live touches"
+        }
+    }
+
+    fun toggleLiveCalibrationOverlay() {
+        val service = HoneyMacroAccessibilityService.instance
+        if (service == null) {
+            _liveCalibrationOverlayActive.value = false
+            _bannerMessage.value = "Enable Honey Macro Accessibility Service in Config to show the live HUD overlay"
+            return
+        }
+        service.updateCalibration(calibration.value)
+        val activeNow = service.toggleLiveCalibrationOverlay()
+        _liveCalibrationOverlayActive.value = activeNow
+        _bannerMessage.value = if (activeNow) {
+            "Live Calibration HUD shown over Roblox (tap-through enabled)"
+        } else {
+            "Live Calibration HUD hidden"
+        }
+    }
+
+    fun triggerSafeHiveRoll(profile: MacroProfile) {
+        val started = MacroEngine.triggerSafeHiveRollNow(profile)
+        val guide = MacroCatalog.hiveBuildGuide(profile)
+        _bannerMessage.value = if (started) {
+            "Safe Royal Jelly OCR roll started (${guide.buildLabel})"
+        } else {
+            "Enable Screen Vision OCR first so Gifted/Mythic bees stay protected"
+        }
+    }
+
+    fun triggerSafeFeedUntilGifted() {
+        val started = MacroEngine.triggerSafeFeedUntilGifted()
+        _bannerMessage.value = if (started) {
+            "Auto-Feed Until Gifted started on Slot #${afkPreferences.value.feedTreatHotbarSlot}"
+        } else {
+            "Enable Screen Vision OCR & Accessibility first to watch for 'became gifted'"
+        }
+    }
+
+    fun triggerSafeMutationRoll(profile: MacroProfile) {
+        val started = MacroEngine.triggerSafeMutationRoll(profile)
+        val guide = MacroCatalog.hiveBuildGuide(profile)
+        _bannerMessage.value = if (started) {
+            "Mutation Auto-Roller started (${guide.buildLabel} targets)"
+        } else {
+            "Enable Screen Vision OCR & Accessibility first to guard mutation rolls"
+        }
+    }
+
+    fun triggerViciousNightHuntNow() {
+        MacroEngine.triggerViciousNightHuntNow()
+        _bannerMessage.value = "Vicious Bee Night Hunt sweep queued!"
+    }
+
+    fun startPathRecording(targetName: String) {
+        val service = HoneyMacroAccessibilityService.instance
+        if (service == null) {
+            _bannerMessage.value = "Enable Honey Macro Accessibility Service in Config to launch Live Path Recorder"
+            return
+        }
+        service.updateCalibration(calibration.value)
+        service.startPathRecorderOverlay(targetName) { target, steps, saved ->
+            if (saved && steps.isNotEmpty()) {
+                viewModelScope.launch {
+                    customPathStore.saveRoute(target, steps)
+                    _bannerMessage.value = "Saved ${steps.size} custom legs for $target"
+                }
+            } else if (!saved) {
+                _bannerMessage.value = "Cancelled path recording for $target"
+            }
+        }
+        _bannerMessage.value = "Live Path Recorder opened over Roblox for $targetName"
+    }
+
+    fun clearCustomRoute(targetName: String) {
+        viewModelScope.launch {
+            customPathStore.clearRoute(targetName)
+            _bannerMessage.value = "Cleared custom route for $targetName (reverted to built-in)"
         }
     }
 

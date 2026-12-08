@@ -2,8 +2,10 @@ package com.example
 
 import android.app.Activity
 import android.content.Context
+import android.content.Intent
 import android.media.projection.MediaProjectionManager
 import android.os.Bundle
+import android.provider.Settings
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -96,6 +98,7 @@ import com.example.auth.authStateFlow
 import com.example.auth.signOutUser
 import com.example.data.AfkPreferencesStore
 import com.example.data.CalibrationStore
+import com.example.data.CustomPathStore
 import com.example.data.MacroRepository
 import com.example.engine.MacroEngine
 import com.example.model.MacroCatalog
@@ -261,6 +264,7 @@ fun HoneyMacroMainShell(currentUserId: String) {
                     repository = MacroRepository(db),
                     preferencesStore = AfkPreferencesStore(app),
                     calibrationStore = CalibrationStore(app),
+                    customPathStore = CustomPathStore(app),
                     currentUserId = currentUserId
                 )
             }
@@ -274,9 +278,11 @@ fun HoneyMacroMainShell(currentUserId: String) {
     val worldState by viewModel.worldState.collectAsStateWithLifecycle()
     val visionState by viewModel.visionState.collectAsStateWithLifecycle()
     val calibration by viewModel.calibration.collectAsStateWithLifecycle()
+    val customRoutes by viewModel.customRoutes.collectAsStateWithLifecycle()
     val afkPreferences by viewModel.afkPreferences.collectAsStateWithLifecycle()
     val floatingTabState by viewModel.floatingTab.collectAsStateWithLifecycle()
     val selectedScriptId by viewModel.selectedScriptId.collectAsStateWithLifecycle()
+    val liveCalibrationOverlayActive by viewModel.liveCalibrationOverlayActive.collectAsStateWithLifecycle()
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
 
     val mediaProjectionLauncher = rememberLauncherForActivityResult(
@@ -507,6 +513,17 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     onResetDrift = { MacroEngine.triggerManualDriftReset() },
                                     onTestReconnect = { MacroEngine.simulateDisconnectAndRecover(context) },
                                     onToggleVision = toggleScreenVision,
+                                    onOpenAccessibilitySettings = {
+                                        try {
+                                            context.startActivity(
+                                                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                                                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                }
+                                            )
+                                        } catch (_: Exception) {
+                                            viewModel.showBanner("Open Android Settings -> Accessibility -> Honey Macro")
+                                        }
+                                    },
                                     onOpenCalibration = { navController.navigate(ROUTE_CALIBRATION) },
                                     onNavigateToAutomation = { navigateToTab(ROUTE_AUTOMATION) },
                                     onNavigateToAnalytics = { navigateToTab(ROUTE_ANALYTICS) },
@@ -537,6 +554,7 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     onToggleBeesmasTimer = viewModel::toggleBeesmasTimer,
                                     onClaimBeesmasNow = viewModel::claimBeesmasNow,
                                     onRebalanceNectars = viewModel::rebalancePlantersForLowestNectar,
+                                    onTriggerViciousNightHunt = viewModel::triggerViciousNightHuntNow,
                                     onOpenCalibration = { navController.navigate(ROUTE_CALIBRATION) }
                                 )
                             }
@@ -544,10 +562,15 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                 CalibrationScreen(
                                     calibration = calibration,
                                     visionState = visionState,
+                                    liveOverlayActive = liveCalibrationOverlayActive,
+                                    customRoutes = customRoutes,
                                     onUpdateCalibration = viewModel::updateCalibration,
                                     onApplyPreset = viewModel::applyCalibrationPreset,
                                     onToggleVisionProjection = toggleScreenVision,
+                                    onToggleLiveOverlay = viewModel::toggleLiveCalibrationOverlay,
                                     onTestTarget = viewModel::testCalibrationTarget,
+                                    onStartPathRecording = viewModel::startPathRecording,
+                                    onClearCustomRoute = viewModel::clearCustomRoute,
                                     onNavigateBack = { navController.popBackStack() }
                                 )
                             }
@@ -560,12 +583,16 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     floatingTabState = floatingTabState,
                                     onSaveProfile = { viewModel.saveProfile(it) },
                                     onDeleteProfile = { viewModel.deleteProfile(it) },
+                                    onApplyHivePreset = { preset -> viewModel.applyHivePreset(preset, activeProfile) },
                                     onUpdatePreferences = { viewModel.updatePreferences(it) },
                                     onTestWebhook = viewModel::testDiscordWebhook,
                                     onSelectFloatingCorner = { viewModel.setFloatingCorner(it) },
                                     onExportConfigJson = { viewModel.exportConfigJson(activeProfile) },
                                     onImportConfigJson = { json -> viewModel.importConfigJson(json, activeProfile) },
                                     onCheckForCloudUpdates = viewModel::checkForCloudScriptUpdates,
+                                    onTriggerSafeHiveRoll = { viewModel.triggerSafeHiveRoll(activeProfile) },
+                                    onTriggerSafeFeedUntilGifted = viewModel::triggerSafeFeedUntilGifted,
+                                    onTriggerSafeMutationRoll = { viewModel.triggerSafeMutationRoll(activeProfile) },
                                     onSignOut = {
                                         MacroEngine.stop(context, saveSession = false)
                                         signOutUser(credentialManager, scope)
@@ -812,24 +839,30 @@ private fun NewProfileDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 Text(
-                    text = "Target Field (${MacroCatalog.fields.size} Fields)",
+                    text = "Target Field",
                     style = MaterialTheme.typography.labelMedium,
                     color = BronzeBright
                 )
-                FlowRow(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                Column(
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     MacroCatalog.fields.forEach { field ->
-                        BronzeOutlinedButton(
-                            onClick = { selectedField = field },
-                            containerColor = if (selectedField == field) BronzeSubtleBg else EspressoDeepest
+                        val isSelected = selectedField == field
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = if (isSelected) BronzeSubtleBg else EspressoDeepest,
+                            border = BorderStroke(1.dp, if (isSelected) HoneyGold else BronzeDark.copy(alpha = 0.6f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { selectedField = field }
                         ) {
                             Text(
                                 text = field,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = if (selectedField == field) HoneyGlow else CreamSecondary
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (isSelected) HoneyGlow else CreamSecondary,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp)
                             )
                         }
                     }

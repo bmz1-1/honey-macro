@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/app_icon_honey_macro"
+        android:drawable="@drawable/honey_bee_icon_1796747024212"
         android:gravity="center" />
 </layer-list>
