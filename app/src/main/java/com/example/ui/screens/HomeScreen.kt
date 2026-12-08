@@ -98,6 +98,8 @@ fun HomeScreen(
     onStopMacro: () -> Unit,
     onJoinBss: () -> Unit,
     onShowFloatingTab: () -> Unit,
+    systemOverlayActive: Boolean = false,
+    onToggleSystemOverlay: () -> Unit = {},
     onSelectProfile: (MacroProfile) -> Unit,
     onUpdateProfile: (MacroProfile) -> Unit,
     onCreateQuickProfile: () -> Unit,
@@ -495,19 +497,23 @@ fun HomeScreen(
                     }
 
                     BronzeOutlinedButton(
-                        onClick = onShowFloatingTab,
+                        onClick = onToggleSystemOverlay,
+                        containerColor = if (systemOverlayActive) BronzeBright.copy(alpha = 0.15f) else EspressoCard,
                         modifier = Modifier
                             .weight(1f)
                             .testTag("home_restore_tab_button")
                     ) {
                         Icon(
                             imageVector = Icons.Rounded.Tune,
-                            contentDescription = "Overlay controls",
-                            tint = HoneyGlow,
+                            contentDescription = "Roblox Floating HUD overlay controls",
+                            tint = if (systemOverlayActive) EmeraldSafe else HoneyGlow,
                             modifier = Modifier.size(18.dp)
                         )
                         Spacer(Modifier.width(6.dp))
-                        Text("Overlay Pill", fontWeight = FontWeight.SemiBold)
+                        Text(
+                            text = if (systemOverlayActive) "Roblox HUD: ON" else "Float on Roblox",
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }

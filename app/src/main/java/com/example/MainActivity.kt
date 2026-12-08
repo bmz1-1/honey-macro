@@ -283,6 +283,7 @@ fun HoneyMacroMainShell(currentUserId: String) {
     val floatingTabState by viewModel.floatingTab.collectAsStateWithLifecycle()
     val selectedScriptId by viewModel.selectedScriptId.collectAsStateWithLifecycle()
     val liveCalibrationOverlayActive by viewModel.liveCalibrationOverlayActive.collectAsStateWithLifecycle()
+    val systemOverlayActive by viewModel.systemOverlayActive.collectAsStateWithLifecycle()
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
 
     val mediaProjectionLauncher = rememberLauncherForActivityResult(
@@ -502,6 +503,8 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                         viewModel.joinBssAndDockFloatingTab(context, activeProfile, selectedScript)
                                     },
                                     onShowFloatingTab = { viewModel.setFloatingTabVisible(true) },
+                                    systemOverlayActive = systemOverlayActive,
+                                    onToggleSystemOverlay = { viewModel.toggleSystemFloatingOverlay(context) },
                                     onSelectProfile = { chosen ->
                                         viewModel.activateProfile(chosen, profiles)
                                     },
@@ -593,6 +596,8 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     onTriggerSafeHiveRoll = { viewModel.triggerSafeHiveRoll(activeProfile) },
                                     onTriggerSafeFeedUntilGifted = viewModel::triggerSafeFeedUntilGifted,
                                     onTriggerSafeMutationRoll = { viewModel.triggerSafeMutationRoll(activeProfile) },
+                                    systemOverlayActive = systemOverlayActive,
+                                    onToggleSystemOverlay = { viewModel.toggleSystemFloatingOverlay(context) },
                                     onSignOut = {
                                         MacroEngine.stop(context, saveSession = false)
                                         signOutUser(credentialManager, scope)

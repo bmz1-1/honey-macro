@@ -128,6 +128,8 @@ fun AutomationScreen(
     onTriggerSafeHiveRoll: () -> Unit = {},
     onTriggerSafeFeedUntilGifted: () -> Unit = {},
     onTriggerSafeMutationRoll: () -> Unit = {},
+    systemOverlayActive: Boolean = false,
+    onToggleSystemOverlay: () -> Unit = {},
     onSignOut: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -1018,6 +1020,12 @@ fun AutomationScreen(
                             }
                         }
                         Spacer(Modifier.height(8.dp))
+                        SettingSwitchRow(
+                            title = "Floating Window Over Roblox",
+                            subtitle = "Displays draggable live HUD directly over Roblox game window",
+                            checked = systemOverlayActive,
+                            onCheckedChange = { onToggleSystemOverlay() }
+                        )
                         SettingSwitchRow(
                             title = "Show Floating Tab In-App",
                             subtitle = "Keep corner Pause & Settings tab visible",

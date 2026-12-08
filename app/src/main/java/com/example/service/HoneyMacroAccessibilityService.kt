@@ -33,6 +33,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlin.math.cos
 import kotlin.math.sin
@@ -237,9 +240,27 @@ class HoneyMacroAccessibilityService : AccessibilityService() {
                 }
             }
 
+            val closeBtn = Button(this@HoneyMacroAccessibilityService).apply {
+                text = "✕"
+                setTextColor(Color.parseColor("#FFFFB4A2"))
+                textSize = 11f
+                setPadding(12, 6, 12, 6)
+                minimumHeight = 0
+                minimumWidth = 0
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#18B0422E"))
+                    cornerRadius = 24f
+                    setStroke(2, Color.parseColor("#44B0422E"))
+                }
+                setOnClickListener {
+                    removeFloatingOverlay()
+                }
+            }
+
             topRow.addView(infoCol)
             topRow.addView(toggleBtn)
             topRow.addView(gearBtn)
+            topRow.addView(closeBtn)
             container.addView(topRow)
 
             val drawer = LinearLayout(this@HoneyMacroAccessibilityService).apply {
@@ -304,27 +325,30 @@ class HoneyMacroAccessibilityService : AccessibilityService() {
                 wm.addView(container, params)
                 overlayRoot = container
                 overlayParams = params
+                _overlayShowingFlow.value = true
             } catch (_: Exception) {
                 // Ignore if window manager rejects overlay in headless environment
             }
         }
     }
 
+    fun isFloatingOverlayShowing(): Boolean = overlayRoot != null
+
     fun removeFloatingOverlay() {
-        serviceScope.launch {
-            overlayRoot?.let { root ->
-                try {
-                    windowManager?.removeView(root)
-                } catch (_: Exception) {
-                }
+        val root = overlayRoot
+        if (root != null) {
+            try {
+                windowManager?.removeView(root)
+            } catch (_: Exception) {
             }
-            overlayRoot = null
-            overlayParams = null
-            statusText = null
-            bagText = null
-            pauseBtn = null
-            settingsDrawer = null
         }
+        overlayRoot = null
+        overlayParams = null
+        statusText = null
+        bagText = null
+        pauseBtn = null
+        settingsDrawer = null
+        _overlayShowingFlow.value = false
     }
 
     fun tapCalibratedPoint(point: ScreenPoint, jitterPx: Float = 12f) {
@@ -997,6 +1021,10 @@ class HoneyMacroAccessibilityService : AccessibilityService() {
         var instance: HoneyMacroAccessibilityService? = null
             private set
 
+        private val _overlayShowingFlow = MutableStateFlow(false)
+        val overlayShowingFlow: StateFlow<Boolean> = _overlayShowingFlow.asStateFlow()
+
         fun isConnected(): Boolean = instance != null
+        fun isOverlayShowing(): Boolean = instance?.isFloatingOverlayShowing() == true
     }
 }

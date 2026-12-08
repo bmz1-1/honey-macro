@@ -160,6 +160,11 @@ class MacroViewModel(
     )
     val liveCalibrationOverlayActive: StateFlow<Boolean> = _liveCalibrationOverlayActive.asStateFlow()
 
+    private val _systemOverlayActive = MutableStateFlow(
+        HoneyMacroAccessibilityService.isOverlayShowing()
+    )
+    val systemOverlayActive: StateFlow<Boolean> = _systemOverlayActive.asStateFlow()
+
     private val _bannerMessage = MutableStateFlow<String?>(null)
     val bannerMessage: StateFlow<String?> = _bannerMessage.asStateFlow()
 
@@ -187,6 +192,11 @@ class MacroViewModel(
                 MacroEngine.applyCustomRoutes(routes)
             }
         }
+        viewModelScope.launch {
+            HoneyMacroAccessibilityService.overlayShowingFlow.collect { showing ->
+                _systemOverlayActive.value = showing
+            }
+        }
     }
 
     fun clearBanner() {
@@ -206,6 +216,28 @@ class MacroViewModel(
             }
         }
         _floatingTab.update { it.copy(visible = true) }
+        HoneyMacroAccessibilityService.instance?.let { service ->
+            service.showFloatingTab(_floatingTab.value.corner.gravity)
+            _systemOverlayActive.value = true
+        }
+    }
+
+    fun toggleSystemFloatingOverlay(context: Context) {
+        val service = HoneyMacroAccessibilityService.instance
+        if (service == null) {
+            _systemOverlayActive.value = false
+            _bannerMessage.value = "Enable Honey Macro Accessibility Service in Android Settings so the overlay can float over Roblox"
+            return
+        }
+        if (service.isFloatingOverlayShowing()) {
+            service.removeFloatingOverlay()
+            _systemOverlayActive.value = false
+            _bannerMessage.value = "Floating overlay hidden"
+        } else {
+            service.showFloatingTab(_floatingTab.value.corner.gravity)
+            _systemOverlayActive.value = true
+            _bannerMessage.value = "Floating overlay active over Roblox! Drag to reposition, tap CFG for controls."
+        }
     }
 
     fun togglePauseResume(context: Context) {
@@ -660,7 +692,10 @@ class MacroViewModel(
                 joinedBssOnce = true
             )
         }
-        HoneyMacroAccessibilityService.instance?.showFloatingTab(_floatingTab.value.corner.gravity)
+        HoneyMacroAccessibilityService.instance?.let { service ->
+            service.showFloatingTab(_floatingTab.value.corner.gravity)
+            _systemOverlayActive.value = true
+        }
 
         val launchIntent = MacroEngine.buildBssLaunchIntent(context, afkPreferences.value.vipServerUrl)
         val launched = try {
@@ -693,9 +728,8 @@ class MacroViewModel(
     fun setFloatingCorner(corner: FloatingCorner) {
         _floatingTab.update { it.copy(corner = corner) }
         HoneyMacroAccessibilityService.instance?.let { service ->
-            if (_floatingTab.value.joinedBssOnce) {
-                service.showFloatingTab(corner.gravity)
-            }
+            service.showFloatingTab(corner.gravity)
+            _systemOverlayActive.value = true
         }
     }
 
