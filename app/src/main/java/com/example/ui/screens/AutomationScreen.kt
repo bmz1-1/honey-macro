@@ -177,8 +177,8 @@ fun AutomationScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 110.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 130.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         // 1. Clean Profile Header & Save Bar
         item {

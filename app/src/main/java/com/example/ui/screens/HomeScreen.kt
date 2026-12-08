@@ -132,8 +132,8 @@ fun HomeScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 110.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 130.dp),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
         // 1. Sleek Hero Control Card
         item {
@@ -144,8 +144,8 @@ fun HomeScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
-                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                    modifier = Modifier.padding(22.dp),
+                    verticalArrangement = Arrangement.spacedBy(18.dp)
                 ) {
                     // Header Status & Field
                     Row(
@@ -192,7 +192,7 @@ fun HomeScreen(
 
                     // Primary Start / Stop Controls
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         BronzeAccentButton(
@@ -204,7 +204,7 @@ fun HomeScreen(
                             contentColor = EspressoDeepest,
                             modifier = Modifier
                                 .weight(1.5f)
-                                .height(50.dp)
+                                .height(54.dp)
                                 .testTag("home_start_pause_button")
                         ) {
                             Icon(
@@ -232,7 +232,7 @@ fun HomeScreen(
                             contentColor = CoralAlert,
                             modifier = Modifier
                                 .weight(0.9f)
-                                .height(50.dp)
+                                .height(54.dp)
                                 .testTag("home_stop_button")
                         ) {
                             Icon(

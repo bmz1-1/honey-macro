@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/honey_bee_icon_1796747024212"
+        android:drawable="@drawable/exact_bee_honey_drip_1796748802417"
         android:gravity="center" />
 </layer-list>
