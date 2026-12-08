@@ -377,10 +377,46 @@ object MacroEngine {
         HoneyMacroAccessibilityService.instance?.dispatchHotbarSlot(slot)
         if (usedName.contains("Micro-Converter", ignoreCase = true)) {
             _state.update { it.copy(bagFillPercent = 0, conversionsCompleted = it.conversionsCompleted + 1L) }
+            appendLog(LogCategory.CONVERT, "Micro-Converter: backpack 100% converted to honey!")
+        } else if (usedName.contains("Honeysuckle", ignoreCase = true)) {
+            _state.update {
+                val reduced = (it.bagFillPercent - 35).coerceAtLeast(0)
+                it.copy(bagFillPercent = reduced)
+            }
+            appendLog(LogCategory.CONVERT, "Honeysuckles: 35% pollen converted instantly on the field!")
+        } else if (usedName.contains("Whirligig", ignoreCase = true) || usedName.contains("Twirlygig", ignoreCase = true)) {
+            _state.update {
+                it.copy(
+                    driftOffsetX = 0f,
+                    driftOffsetY = 0f,
+                    driftCorrections = it.driftCorrections + 1L
+                )
+            }
+            appendLog(LogCategory.DRIFT, "Whirligig / Twirlygig active: elevated token vortex & drift cleared!")
         }
         if (usedName.isNotEmpty()) {
             appendLog(LogCategory.TOKEN, "Triggered Hotbar #$slot ($usedName).")
         }
+    }
+
+    fun updateHotbarItem(slot: Int, itemName: String, triggerMode: HotbarTriggerMode, intervalSeconds: Int) {
+        _worldState.update { world ->
+            world.copy(
+                hotbarItems = world.hotbarItems.map { rule ->
+                    if (rule.slot == slot) {
+                        rule.copy(
+                            itemName = itemName,
+                            triggerMode = triggerMode,
+                            intervalSeconds = intervalSeconds,
+                            remainingSeconds = intervalSeconds.toLong()
+                        )
+                    } else {
+                        rule
+                    }
+                }
+            )
+        }
+        appendLog(LogCategory.SYSTEM, "Configured Hotbar Slot #$slot: $itemName (${triggerMode.label}, ${intervalSeconds}s).")
     }
 
     fun configurePlanter(slotIndex: Int, planterType: String, field: String, nectarType: String) {
@@ -983,6 +1019,15 @@ object MacroEngine {
     fun triggerManualDriftReset() {
         if (_state.value.status == MacroStatus.IDLE) return
         HoneyMacroAccessibilityService.instance?.dispatchDriftAnchorSweep()
+        val whirligigRule = _worldState.value.hotbarItems.firstOrNull {
+            it.enabled && (it.triggerMode == HotbarTriggerMode.ON_DRIFT ||
+                it.itemName.contains("Whirligig", ignoreCase = true) ||
+                it.itemName.contains("Twirlygig", ignoreCase = true))
+        }
+        if (whirligigRule != null) {
+            HoneyMacroAccessibilityService.instance?.dispatchHotbarSlot(whirligigRule.slot)
+            appendLog(LogCategory.DRIFT, "Activated Slot #${whirligigRule.slot} (${whirligigRule.itemName}) during drift recalibration.")
+        }
         _state.update {
             it.copy(
                 driftOffsetX = 0f,
@@ -1612,13 +1657,15 @@ object MacroEngine {
                 val visionNow = ScreenVisionEngine.visionState.value
                 val holdingSprout = world.holdOnSproutOrPuff && visionNow.projectionActive && visionNow.sproutOrPuffDetected
 
-                // Check Micro-Converter hotbar rule before resetting to Hive
-                if (!snailPark && world.autoItemsEnabled && snap.bagFillPercent >= 90) {
-                    val microRule = world.hotbarItems.firstOrNull {
-                        it.enabled && it.triggerMode == HotbarTriggerMode.ON_BAG_THRESHOLD && it.remainingSeconds <= 0L
+                // Check Micro-Converter and Honeysuckle hotbar rules before resetting to Hive
+                if (!snailPark && world.autoItemsEnabled && snap.bagFillPercent >= 85) {
+                    val convertRule = world.hotbarItems.firstOrNull {
+                        it.enabled && (it.triggerMode == HotbarTriggerMode.ON_BAG_THRESHOLD ||
+                            (it.itemName.contains("Honeysuckle", ignoreCase = true) && snap.bagFillPercent >= 85)) &&
+                            it.remainingSeconds <= 0L
                     }
-                    if (microRule != null) {
-                        triggerHotbarItemNow(microRule.slot)
+                    if (convertRule != null) {
+                        triggerHotbarItemNow(convertRule.slot)
                         delay(450L)
                         continue
                     }

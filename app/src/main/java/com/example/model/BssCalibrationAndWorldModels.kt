@@ -189,7 +189,8 @@ data class BossTimerItem(
 enum class HotbarTriggerMode(val label: String) {
     ON_TIMER("Timed Loop"),
     ON_BAG_THRESHOLD("Bag >= 90%"),
-    ON_BOSS("Boss Active")
+    ON_BOSS("Boss Active"),
+    ON_DRIFT("Anti-Drift / Whirligig")
 }
 
 data class HotbarItemRule(
@@ -290,6 +291,22 @@ data class WorldAutomationState(
             "Silver Soakers"
         )
 
+        val popularHotbarItems = listOf(
+            "Micro-Converter",
+            "Honeysuckles",
+            "Whirligig (Twirlygig)",
+            "Gumdrops",
+            "Glitter",
+            "Tropical Drink",
+            "Stinger",
+            "Loaded Dice",
+            "Red Extract",
+            "Blue Extract",
+            "Oil",
+            "Enzymes",
+            "Marshmallow Bee"
+        )
+
         fun bestFieldForNectar(nectar: String): String = when (nectar) {
             "Comforting" -> "Pine Tree Forest"
             "Refreshing" -> "Blue Flower Field"
@@ -309,8 +326,8 @@ data class WorldAutomationState(
 
         fun defaultHotbarItems(): List<HotbarItemRule> = listOf(
             HotbarItemRule(2, "Micro-Converter", HotbarTriggerMode.ON_BAG_THRESHOLD, 120, 0L, true),
-            HotbarItemRule(3, "Gumdrops", HotbarTriggerMode.ON_TIMER, 180, 180L, false),
-            HotbarItemRule(4, "Glitter", HotbarTriggerMode.ON_TIMER, 900, 900L, false),
+            HotbarItemRule(3, "Honeysuckles", HotbarTriggerMode.ON_TIMER, 180, 180L, true),
+            HotbarItemRule(4, "Whirligig (Twirlygig)", HotbarTriggerMode.ON_DRIFT, 300, 300L, true),
             HotbarItemRule(5, "Tropical Drink", HotbarTriggerMode.ON_TIMER, 600, 600L, true),
             HotbarItemRule(6, "Stinger", HotbarTriggerMode.ON_BOSS, 45, 0L, true),
             HotbarItemRule(7, "Loaded Dice", HotbarTriggerMode.ON_TIMER, 900, 900L, false)

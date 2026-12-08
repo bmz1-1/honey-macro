@@ -20,6 +20,7 @@ import com.example.model.AfkPreferences
 import com.example.model.CalibrationPreset
 import com.example.model.CalibrationTarget
 import com.example.model.DeviceCalibration
+import com.example.model.HotbarTriggerMode
 import com.example.model.MacroCatalog
 import com.example.model.MacroProfile
 import com.example.model.MacroRuntimeState
@@ -558,6 +559,10 @@ class MacroViewModel(
 
     fun toggleHotbarItem(slot: Int, enabled: Boolean) {
         MacroEngine.toggleHotbarItem(slot, enabled)
+    }
+
+    fun updateHotbarItem(slot: Int, itemName: String, triggerMode: HotbarTriggerMode, intervalSeconds: Int) {
+        MacroEngine.updateHotbarItem(slot, itemName, triggerMode, intervalSeconds)
     }
 
     fun triggerHotbarItemNow(slot: Int) {

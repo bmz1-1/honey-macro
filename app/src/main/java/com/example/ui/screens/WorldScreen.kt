@@ -55,7 +55,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.FlowRow
 import com.example.engine.MacroEngine
+import com.example.model.HotbarItemRule
 import com.example.model.HotbarTriggerMode
 import com.example.model.MacroCatalog
 import com.example.model.MacroRuntimeState
@@ -65,6 +67,7 @@ import com.example.ui.components.BronzeAccentButton
 import com.example.ui.components.BronzeChipButton
 import com.example.ui.components.BronzeOutlinedButton
 import com.example.ui.components.BronzePanelCard
+import com.example.ui.components.BronzePrimaryButton
 import com.example.ui.components.StatusPillBadge
 import com.example.ui.theme.BronzeBright
 import com.example.ui.theme.BronzeDark
@@ -108,6 +111,7 @@ fun WorldScreen(
     onRunMemoryMatch: () -> Unit,
     onToggleHotbarItem: (Int, Boolean) -> Unit,
     onTriggerHotbarItem: (Int) -> Unit,
+    onUpdateHotbarItem: (Int, String, HotbarTriggerMode, Int) -> Unit = { _, _, _, _ -> },
     onConfigurePlanter: (Int, String, String, String) -> Unit,
     onTogglePlanterAuto: (Int, Boolean) -> Unit,
     onHarvestPlanterNow: (Int) -> Unit,
@@ -128,6 +132,7 @@ fun WorldScreen(
 ) {
     var selectedSection by remember { mutableStateOf(WorldSection.CORE) }
     var planterPicker by remember { mutableStateOf<PlanterPickerRequest?>(null) }
+    var hotbarPicker by remember { mutableStateOf<HotbarItemRule?>(null) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -1167,6 +1172,7 @@ private fun TimerActionRow(
     checked: Boolean,
     onAction: () -> Unit,
     onCheckedChange: (Boolean) -> Unit,
+    onEdit: (() -> Unit)? = null,
     actionTestTag: String? = null,
     switchTestTag: String? = null
 ) {
@@ -1198,6 +1204,14 @@ private fun TimerActionRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
+            if (onEdit != null) {
+                BronzeOutlinedButton(
+                    onClick = onEdit,
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Text("Tune", style = MaterialTheme.typography.labelSmall)
+                }
+            }
             BronzeOutlinedButton(
                 onClick = onAction,
                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
