@@ -44,6 +44,7 @@ class AfkPreferencesStore(private val context: Context) {
         val SCHEDULE_START_HOUR = intPreferencesKey("schedule_start_hour")
         val SCHEDULE_STOP_HOUR = intPreferencesKey("schedule_stop_hour")
         val HIVE_SLOT = intPreferencesKey("hive_slot")
+        val AUTO_CLAIM_ANY_HIVE = booleanPreferencesKey("auto_claim_any_available_hive")
         val SAFE_JELLY_ROLL = booleanPreferencesKey("safe_jelly_roll_enabled")
         val JELLY_HOTBAR_SLOT = intPreferencesKey("jelly_hotbar_slot")
         val MAX_JELLY_PER_PASS = intPreferencesKey("max_jelly_per_pass")
@@ -89,6 +90,7 @@ class AfkPreferencesStore(private val context: Context) {
         scheduleStartHour = prefs[Keys.SCHEDULE_START_HOUR] ?: 22,
         scheduleStopHour = prefs[Keys.SCHEDULE_STOP_HOUR] ?: 7,
         hiveSlot = (prefs[Keys.HIVE_SLOT] ?: 3).coerceIn(1, 6),
+        autoClaimAnyAvailableHive = prefs[Keys.AUTO_CLAIM_ANY_HIVE] ?: true,
         safeJellyRollEnabled = prefs[Keys.SAFE_JELLY_ROLL] ?: false,
         jellyHotbarSlot = (prefs[Keys.JELLY_HOTBAR_SLOT] ?: 1).coerceIn(1, 7),
         maxJellyPerPass = (prefs[Keys.MAX_JELLY_PER_PASS] ?: 35).coerceIn(5, 150),
@@ -139,6 +141,7 @@ class AfkPreferencesStore(private val context: Context) {
             prefs[Keys.SCHEDULE_START_HOUR] = updated.scheduleStartHour
             prefs[Keys.SCHEDULE_STOP_HOUR] = updated.scheduleStopHour
             prefs[Keys.HIVE_SLOT] = updated.hiveSlot.coerceIn(1, 6)
+            prefs[Keys.AUTO_CLAIM_ANY_HIVE] = updated.autoClaimAnyAvailableHive
             prefs[Keys.SAFE_JELLY_ROLL] = updated.safeJellyRollEnabled
             prefs[Keys.JELLY_HOTBAR_SLOT] = updated.jellyHotbarSlot.coerceIn(1, 7)
             prefs[Keys.MAX_JELLY_PER_PASS] = updated.maxJellyPerPass.coerceIn(5, 150)

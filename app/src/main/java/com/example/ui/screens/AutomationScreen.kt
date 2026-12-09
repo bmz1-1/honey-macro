@@ -495,6 +495,15 @@ fun AutomationScreen(
                                 )
                             }
                         }
+                        Spacer(Modifier.height(8.dp))
+                        SettingSwitchRow(
+                            title = "Auto-Claim Fallback if Slot is Taken",
+                            subtitle = "If your chosen slot is occupied, automatically sweeps adjacent pads (1-6) to claim an open hive and realigns all walking paths",
+                            checked = afkPreferences.autoClaimAnyAvailableHive,
+                            onCheckedChange = { enabled ->
+                                onUpdatePreferences { it.copy(autoClaimAnyAvailableHive = enabled) }
+                            }
+                        )
                     }
                 }
 

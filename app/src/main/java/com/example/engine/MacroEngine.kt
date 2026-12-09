@@ -2091,6 +2091,77 @@ object MacroEngine {
         itemLogs.forEach { appendLog(LogCategory.TOKEN, it) }
     }
 
+    private suspend fun claimHivePadWithAutoFallback(preferredSlot: Int, autoFallbackEnabled: Boolean): Int {
+        val service = HoneyMacroAccessibilityService.instance ?: return preferredSlot
+        val order = if (autoFallbackEnabled) {
+            listOf(preferredSlot) + (1..6).filter { it != preferredSlot }.sortedBy { kotlin.math.abs(it - preferredSlot) }
+        } else {
+            listOf(preferredSlot)
+        }
+
+        _state.update {
+            it.copy(currentActionLabel = "Checking Hive Slot #$preferredSlot...")
+        }
+
+        service.dispatchResetCharacterAndWait()
+        delay(550L)
+
+        var lastSlot = order.first()
+        service.dispatchWalkToHiveSlot(lastSlot)
+        delay(400L)
+
+        var visionNow = ScreenVisionEngine.visionState.value
+        var claimedSlot = lastSlot
+
+        if (autoFallbackEnabled && order.size > 1) {
+            val looksClaimed = visionNow.projectionActive && visionNow.promptActionDetected == "CLAIM"
+            if (!looksClaimed && visionNow.projectionActive) {
+                appendLog(LogCategory.HIVE, "Hive Slot #$preferredSlot is occupied or unavailable. Auto-scanning adjacent hive pads...")
+                for (candidate in order.drop(1)) {
+                    if (_state.value.status == MacroStatus.PAUSED || _state.value.status == MacroStatus.IDLE) break
+                    _state.update {
+                        it.copy(currentActionLabel = "Slot #$preferredSlot taken -> Checking Hive Slot #$candidate...")
+                    }
+                    service.dispatchMoveToAdjacentHiveSlot(lastSlot, candidate)
+                    lastSlot = candidate
+                    delay(380L)
+                    visionNow = ScreenVisionEngine.visionState.value
+                    if (visionNow.promptActionDetected == "CLAIM") {
+                        claimedSlot = candidate
+                        appendLog(LogCategory.HIVE, "Found unclaimed Hive Slot #$candidate! Claiming pad...")
+                        service.dispatchConvertAtHive()
+                        delay(250L)
+                        service.dispatchConfirmCenterTap()
+                        delay(400L)
+                        break
+                    }
+                }
+            } else if (!visionNow.projectionActive) {
+                service.dispatchConvertAtHive()
+                delay(300L)
+                service.dispatchConfirmCenterTap()
+                delay(350L)
+            }
+        } else {
+            service.dispatchConvertAtHive()
+            delay(300L)
+            service.dispatchConfirmCenterTap()
+            delay(350L)
+        }
+
+        service.holdJoystickWalk(angleDeg = -90f, durationMs = 400L, useBezier = true)
+        delay(250L)
+
+        if (claimedSlot != preferredSlot) {
+            appendLog(LogCategory.HIVE, "Hive Slot #$preferredSlot was occupied. Auto-claimed open Hive Slot #$claimedSlot!")
+            currentAfkPrefs = currentAfkPrefs.copy(hiveSlot = claimedSlot)
+            onOverlayUpdatePreferences?.invoke { it.copy(hiveSlot = claimedSlot) }
+        } else {
+            appendLog(LogCategory.HIVE, "Claimed Hive Slot #$claimedSlot.")
+        }
+        return claimedSlot
+    }
+
     private fun launchLoop(context: Context, steps: List<ParsedMacroStep>) {
         runnerJob = scope.launch {
             val fallbackAllowed = MacroCatalog.fields.firstOrNull { !isFieldBlacklisted(it) } ?: activeProfile.targetField
@@ -2101,6 +2172,19 @@ object MacroEngine {
                 isFieldBlacklisted(activeProfile.targetField) -> fallbackAllowed
                 else -> activeProfile.targetField
             }
+            _state.update {
+                it.copy(
+                    status = MacroStatus.WALKING_TO_FIELD,
+                    currentActionLabel = "Waiting for Roblox to load in & claiming Hive Slot (#${currentAfkPrefs.hiveSlot})..."
+                )
+            }
+            delay(8500L) // Wait 8.5 seconds for Roblox game to load in
+            claimHivePadWithAutoFallback(
+                preferredSlot = currentAfkPrefs.hiveSlot,
+                autoFallbackEnabled = currentAfkPrefs.autoClaimAnyAvailableHive
+            )
+            delay(500L)
+
             if (_worldState.value.autoPathingEnabled) {
                 walkHiveToFieldAndPlaceSprinkler(currentTargetField)
             }

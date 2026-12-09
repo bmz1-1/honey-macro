@@ -822,6 +822,46 @@ class HoneyMacroAccessibilityService : AccessibilityService() {
         holdJoystickWalk(angleDeg = step.angleDeg, durationMs = dur, useBezier = true, includeDigTap = true)
     }
 
+    suspend fun dispatchWalkToHiveSlot(slot: Int) {
+        val clamped = slot.coerceIn(1, 6)
+        val delta = 3.5f - clamped
+        if (kotlin.math.abs(delta) > 0.2f) {
+            val angle = if (delta > 0f) 180f else 0f
+            val dur = (kotlin.math.abs(delta) * 260f).toLong().coerceIn(150L, 700L)
+            holdJoystickWalk(angleDeg = angle, durationMs = dur, useBezier = true)
+            delay(180L)
+        }
+        holdJoystickWalk(angleDeg = -90f, durationMs = 680L, useBezier = true)
+        delay(260L)
+        dispatchConvertAtHive()
+        delay(250L)
+        dispatchConfirmCenterTap()
+        delay(350L)
+    }
+
+    suspend fun dispatchMoveToAdjacentHiveSlot(fromSlot: Int, toSlot: Int) {
+        val diff = toSlot.coerceIn(1, 6) - fromSlot.coerceIn(1, 6)
+        if (diff == 0) return
+        val angle = if (diff > 0) 0f else 180f
+        val dur = (kotlin.math.abs(diff) * 260f).toLong().coerceIn(150L, 1400L)
+        holdJoystickWalk(angleDeg = 90f, durationMs = 180L, useBezier = false)
+        delay(120L)
+        holdJoystickWalk(angleDeg = angle, durationMs = dur, useBezier = true)
+        delay(180L)
+        holdJoystickWalk(angleDeg = -90f, durationMs = 380L, useBezier = true)
+        delay(250L)
+        dispatchConvertAtHive()
+        delay(250L)
+        dispatchConfirmCenterTap()
+        delay(350L)
+    }
+
+    suspend fun dispatchClaimHivePad(slot: Int) {
+        dispatchResetCharacterAndWait()
+        delay(550L)
+        dispatchWalkToHiveSlot(slot)
+    }
+
     fun dispatchSnailMicroNudge(stepIndex: Int) {
         val steps = BssPathEngine.snailMicroNudgeSteps()
         val step = steps[stepIndex % steps.size]

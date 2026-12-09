@@ -200,6 +200,7 @@ data class AfkPreferences(
     val scheduleStartHour: Int = 22,
     val scheduleStopHour: Int = 7,
     val hiveSlot: Int = 3,
+    val autoClaimAnyAvailableHive: Boolean = true,
     val safeJellyRollEnabled: Boolean = false,
     val jellyHotbarSlot: Int = 1,
     val maxJellyPerPass: Int = 35,
