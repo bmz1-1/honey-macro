@@ -205,6 +205,13 @@ data class HotbarItemRule(
     val enabled: Boolean
 )
 
+data class MaterialItemInfo(
+    val id: String,
+    val name: String,
+    val category: String,
+    val description: String
+)
+
 data class NectarLevelItem(
     val nectarType: String,
     val percent: Int,
@@ -249,6 +256,7 @@ data class WorldAutomationState(
     val stuckWatchdogEnabled: Boolean = true,
     val stuckTimeoutSeconds: Int = 65,
     val blacklistedFields: String = "",
+    val disabledMaterials: String = "",
     val autoQuestDialogTapper: Boolean = true,
     val windyBeeChaseEnabled: Boolean = false,
     val stickBugAutoRunEnabled: Boolean = false,
@@ -269,6 +277,18 @@ data class WorldAutomationState(
     val dispensers: List<DispenserTimerItem> = defaultDispensers(),
     val bosses: List<BossTimerItem> = defaultBosses()
 ) {
+    fun isMaterialAllowed(materialName: String): Boolean {
+        if (!autoItemsEnabled) return false
+        val blocked = disabledMaterials
+            .split(',')
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        if (blocked.isEmpty()) return true
+        val nameLower = materialName.trim().lowercase()
+        return blocked.none { dis -> nameLower.contains(dis) || dis.contains(nameLower) }
+    }
+
     companion object {
         val planterTypes = listOf(
             "Petal Planter",
@@ -326,6 +346,28 @@ data class WorldAutomationState(
             "Oil",
             "Enzymes",
             "Marshmallow Bee"
+        )
+
+        val allBssMaterials = listOf(
+            MaterialItemInfo("micro_converter", "Micro-Converter", "Bag & Conversion", "Instant 100% backpack conversion in field without walking to hive"),
+            MaterialItemInfo("honeysuckles", "Honeysuckles", "Bag & Conversion", "Continuous convert rate buff to prevent backpack overflow"),
+            MaterialItemInfo("stinger", "Stinger", "Combat & Bosses", "+Attack damage against Vicious Bee, Mondo Chick, and field bosses"),
+            MaterialItemInfo("gumdrops", "Gumdrops", "Combat & Bosses", "Drops goo puddles on flowers for honey bonuses and goo quest goals"),
+            MaterialItemInfo("glitter", "Glitter", "Buffs & Boosts", "+50% field pollen boost and sparkle flower multipliers"),
+            MaterialItemInfo("tropical_drink", "Tropical Drink", "Buffs & Boosts", "+Pollen from tools and critical attack multipliers"),
+            MaterialItemInfo("loaded_dice", "Loaded Dice", "Buffs & Boosts", "Rolls 3x field boost on your current field"),
+            MaterialItemInfo("super_smoothie", "Super Smoothie", "Buffs & Boosts", "Endgame multi-stat boost stacking all juice and extract buffs"),
+            MaterialItemInfo("red_extract", "Red Extract", "Buffs & Boosts", "+Red field pollen and red flower conversion rate"),
+            MaterialItemInfo("blue_extract", "Blue Extract", "Buffs & Boosts", "+Blue field pollen and blue bubble collection rate"),
+            MaterialItemInfo("oil", "Oil", "Buffs & Boosts", "+Player walk speed and tool collection efficiency"),
+            MaterialItemInfo("enzymes", "Enzymes", "Buffs & Boosts", "+Honey per pollen and critical power"),
+            MaterialItemInfo("marshmallow_bee", "Marshmallow Bee", "Buffs & Boosts", "+25% capacity and convert rate blessing"),
+            MaterialItemInfo("whirligig", "Whirligig (Twirlygig)", "Crafting & Utility", "Spins you out of corners to recover from optical field drift"),
+            MaterialItemInfo("field_dice", "Field Dice", "Crafting & Utility", "Rolls random 1x-3x field boosts or Wind Shrine donations"),
+            MaterialItemInfo("cloud_vial", "Cloud Vial", "Crafting & Utility", "Summons windy clouds or Wind Shrine donation"),
+            MaterialItemInfo("royal_jelly", "Royal Jelly", "Crafting & Utility", "Auto-rolling bees at the hive for gifted/mythic bees"),
+            MaterialItemInfo("neonberry", "Neonberry", "Crafting & Utility", "Makes bees radioactive for mutation rolling"),
+            MaterialItemInfo("bitterberry", "Bitterberry", "Crafting & Utility", "Rolls mutations on radioactive bees")
         )
 
         fun bestFieldForNectar(nectar: String): String = when (nectar) {

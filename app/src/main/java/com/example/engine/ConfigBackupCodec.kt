@@ -122,6 +122,7 @@ object ConfigBackupCodec {
             put("roboBearMaxRounds", world.roboBearMaxRounds)
             put("hotbarRulesEncoded", world.hotbarRulesEncoded)
             put("plantersEncoded", world.plantersEncoded)
+            put("disabledMaterials", world.disabledMaterials)
         })
 
         // Never export sensitive discordWebhookUrl or vipServerUrl to keep shared configs safe
@@ -287,7 +288,8 @@ object ConfigBackupCodec {
                     roboBearAutoEnabled = wObj.optBoolean("roboBearAutoEnabled", currentWorld.roboBearAutoEnabled),
                     roboBearMaxRounds = wObj.optInt("roboBearMaxRounds", currentWorld.roboBearMaxRounds).coerceIn(3, 25),
                     hotbarRulesEncoded = wObj.optString("hotbarRulesEncoded", currentWorld.hotbarRulesEncoded).take(800),
-                    plantersEncoded = wObj.optString("plantersEncoded", currentWorld.plantersEncoded).take(800)
+                    plantersEncoded = wObj.optString("plantersEncoded", currentWorld.plantersEncoded).take(800),
+                    disabledMaterials = wObj.optString("disabledMaterials", currentWorld.disabledMaterials).take(600)
                 )
             } else {
                 currentWorld

@@ -116,6 +116,7 @@ class CalibrationStore(private val context: Context) {
         val ROBO_BEAR_MAX_ROUNDS = intPreferencesKey("world_robo_bear_max_rounds")
         val HOTBAR_RULES = stringPreferencesKey("world_hotbar_rules")
         val PLANTERS = stringPreferencesKey("world_planters")
+        val DISABLED_MATERIALS = stringPreferencesKey("world_disabled_materials")
     }
 
     val calibration: Flow<DeviceCalibration> = context.calibrationDataStore.data.map { p ->
@@ -270,7 +271,8 @@ class CalibrationStore(private val context: Context) {
             roboBearAutoEnabled = p[Keys.ROBO_BEAR_AUTO] ?: false,
             roboBearMaxRounds = (p[Keys.ROBO_BEAR_MAX_ROUNDS] ?: 10).coerceIn(3, 25),
             hotbarRulesEncoded = p[Keys.HOTBAR_RULES] ?: "",
-            plantersEncoded = p[Keys.PLANTERS] ?: ""
+            plantersEncoded = p[Keys.PLANTERS] ?: "",
+            disabledMaterials = p[Keys.DISABLED_MATERIALS] ?: ""
         )
     }
 
@@ -320,6 +322,7 @@ class CalibrationStore(private val context: Context) {
             p[Keys.ROBO_BEAR_MAX_ROUNDS] = settings.roboBearMaxRounds.coerceIn(3, 25)
             p[Keys.HOTBAR_RULES] = settings.hotbarRulesEncoded
             p[Keys.PLANTERS] = settings.plantersEncoded
+            p[Keys.DISABLED_MATERIALS] = settings.disabledMaterials
         }
     }
 }
@@ -368,7 +371,8 @@ data class WorldPersistedSettings(
     val roboBearAutoEnabled: Boolean = false,
     val roboBearMaxRounds: Int = 10,
     val hotbarRulesEncoded: String = "",
-    val plantersEncoded: String = ""
+    val plantersEncoded: String = "",
+    val disabledMaterials: String = ""
 ) {
     companion object {
         fun encodeHotbarRules(rules: List<HotbarItemRule>): String =
