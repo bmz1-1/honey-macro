@@ -1,5 +1,11 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -109,9 +115,11 @@ fun ScriptingScreen(
         "COLLECT_TOKENS PRIORITY=MYTHIC_PRIORITY;" to "+ TOKENS",
         "CONVERT_HIVE;" to "+ CONVERT",
         "CAMERA_ALIGN PINCHES=2;" to "+ CAMERA",
+        "ZOOM_OUT PINCHES=2;" to "+ ZOOM_OUT",
         "PLACE_SPRINKLER TYPE=SupremeSaturator;" to "+ SPRINKLER",
         "USE_ITEM SLOT=2 ITEM=MicroConverter;" to "+ USE_ITEM",
         "ANT_CHALLENGE;" to "+ ANT",
+        "ROBO_CHALLENGE ROUNDS=10;" to "+ ROBO",
         "WIND_SHRINE ITEM=CloudVial;" to "+ SHRINE",
         "STICKER_STACK;" to "+ STICKER",
         "BLEND RECIPE=Enzymes;" to "+ BLEND",
@@ -308,22 +316,27 @@ fun ScriptingScreen(
                         )
                     }
                 }
-                if (showCommands) {
-                    Spacer(Modifier.height(8.dp))
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        snippetTokens.forEach { (line, label) ->
-                            BronzeChipButton(
-                                label = label,
-                                selected = false,
-                                onClick = {
-                                    val updated = if (editingScript.scriptBody.isBlank()) line
-                                    else "${editingScript.scriptBody.trimEnd()}\n$line"
-                                    editingScript = editingScript.copy(scriptBody = updated.take(4000))
-                                }
-                            )
+                AnimatedVisibility(
+                    visible = showCommands,
+                    enter = expandVertically(spring()) + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    Column(modifier = Modifier.padding(top = 8.dp)) {
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            snippetTokens.forEach { (line, label) ->
+                                BronzeChipButton(
+                                    label = label,
+                                    selected = false,
+                                    onClick = {
+                                        val updated = if (editingScript.scriptBody.isBlank()) line
+                                        else "${editingScript.scriptBody.trimEnd()}\n$line"
+                                        editingScript = editingScript.copy(scriptBody = updated.take(4000))
+                                    }
+                                )
+                            }
                         }
                     }
                 }

@@ -55,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import com.example.engine.MacroEngine
 import com.example.model.HotbarItemRule
@@ -62,6 +63,7 @@ import com.example.model.HotbarTriggerMode
 import com.example.model.MacroCatalog
 import com.example.model.MacroRuntimeState
 import com.example.model.PlanterSlot
+import com.example.model.VisionTelemetryState
 import com.example.model.WorldAutomationState
 import com.example.ui.components.BronzeAccentButton
 import com.example.ui.components.BronzeChipButton
@@ -101,10 +103,12 @@ private data class PlanterPickerRequest(
     val kind: PlanterPickKind
 )
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun WorldScreen(
     runtimeState: MacroRuntimeState,
     worldState: WorldAutomationState,
+    visionState: VisionTelemetryState = VisionTelemetryState(),
     onUpdateWorldSettings: ((WorldAutomationState) -> WorldAutomationState) -> Unit,
     onForceConvertNow: () -> Unit,
     onTriggerMegaBoost: () -> Unit,
@@ -127,6 +131,11 @@ fun WorldScreen(
     onClaimBeesmasNow: (String) -> Unit,
     onRebalanceNectars: () -> Unit,
     onTriggerViciousNightHunt: () -> Unit = {},
+    onTriggerWindyChase: () -> Unit = {},
+    onTriggerStickBug: () -> Unit = {},
+    onTriggerFireflySweep: () -> Unit = {},
+    onTriggerNectarCondenser: () -> Unit = {},
+    onTriggerRoboChallenge: () -> Unit = {},
     onOpenCalibration: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -287,6 +296,13 @@ fun WorldScreen(
                             onCheckedChange = { enabled -> onUpdateWorldSettings { it.copy(autoPathingEnabled = enabled) } }
                         )
                         WorldSwitchRow(
+                            title = "Cannon + Glider Shortcuts",
+                            subtitle = "Launches Red/Blue Cannons & double-taps Glider to upper fields",
+                            checked = worldState.autoCannonShortcutsEnabled,
+                            onCheckedChange = { enabled -> onUpdateWorldSettings { it.copy(autoCannonShortcutsEnabled = enabled) } },
+                            switchTestTag = "world_cannon_shortcuts_switch"
+                        )
+                        WorldSwitchRow(
                             title = "Follow Quest Tracker Field (OCR)",
                             subtitle = if (runtimeState.activeQuestFieldOverride != null) {
                                 "OCR routed: ${runtimeState.activeQuestFieldOverride}"
@@ -297,11 +313,112 @@ fun WorldScreen(
                             onCheckedChange = { enabled -> onUpdateWorldSettings { it.copy(followQuestOcrField = enabled) } }
                         )
                         WorldSwitchRow(
+                            title = "Instant Quest Turn-In (OCR)",
+                            subtitle = "Walks straight to Quest Bear when OCR reads Ready / Complete",
+                            checked = worldState.instantQuestTurnInEnabled,
+                            onCheckedChange = { enabled -> onUpdateWorldSettings { it.copy(instantQuestTurnInEnabled = enabled) } },
+                            switchTestTag = "world_instant_quest_turnin_switch"
+                        )
+                        WorldSwitchRow(
+                            title = "Boost-Only Micro-Converter Saver",
+                            subtitle = "Saves Micro-Converters for Field Boosts & Mega Boost (walks to hive otherwise)",
+                            checked = worldState.boostOnlyMicroConverterEnabled,
+                            onCheckedChange = { enabled -> onUpdateWorldSettings { it.copy(boostOnlyMicroConverterEnabled = enabled) } },
+                            switchTestTag = "world_boost_only_micro_switch"
+                        )
+                        WorldSwitchRow(
+                            title = "Auto Quest Dialog Tapper",
+                            subtitle = "Rapidly advances Bear NPC dialog & turns in completed quests",
+                            checked = worldState.autoQuestDialogTapper,
+                            onCheckedChange = { enabled -> onUpdateWorldSettings { it.copy(autoQuestDialogTapper = enabled) } },
+                            switchTestTag = "world_quest_dialog_tapper_switch"
+                        )
+                        WorldSwitchRow(
                             title = "Backpack Text OCR Mode (Future-Proof UI)",
                             subtitle = "Reads '14.2M / 25.0M' text fractions if Roblox bar colors change",
                             checked = worldState.backpackOcrTextMode,
                             onCheckedChange = { enabled -> onUpdateWorldSettings { it.copy(backpackOcrTextMode = enabled) } }
                         )
+                        WorldSwitchRow(
+                            title = "Zero-Pollen Stuck Watchdog",
+                            subtitle = if (worldState.stuckWatchdogEnabled) {
+                                "Resets & re-paths after ${worldState.stuckTimeoutSeconds}s stuck (now ${runtimeState.stuckSeconds}s)"
+                            } else {
+                                "Detects zero pollen/honey gain and auto-recovers"
+                            },
+                            checked = worldState.stuckWatchdogEnabled,
+                            onCheckedChange = { enabled -> onUpdateWorldSettings { it.copy(stuckWatchdogEnabled = enabled) } },
+                            switchTestTag = "world_stuck_watchdog_switch"
+                        )
+                        if (worldState.stuckWatchdogEnabled) {
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "Stuck Reset Timeout",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CreamSecondary
+                                )
+                                Text(
+                                    text = "${worldState.stuckTimeoutSeconds}s",
+                                    fontFamily = JetBrainsMonoFamily,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = CyanDrift
+                                )
+                            }
+                            Slider(
+                                value = worldState.stuckTimeoutSeconds.toFloat().coerceIn(30f, 180f),
+                                onValueChange = { sec ->
+                                    onUpdateWorldSettings { it.copy(stuckTimeoutSeconds = sec.roundToInt().coerceIn(30, 180)) }
+                                },
+                                valueRange = 30f..180f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = CyanDrift,
+                                    activeTrackColor = BronzePrimary,
+                                    inactiveTrackColor = EspressoDeepest
+                                )
+                            )
+                        }
+                        WorldSwitchRow(
+                            title = "Field Sticker Spawn Alerts",
+                            subtitle = if (runtimeState.stickerSpottedLabel.isNotBlank()) {
+                                "Spotted: ${runtimeState.stickerSpottedLabel}"
+                            } else {
+                                "Pings Discord & chime when hidden Stickers/Cub spawns appear"
+                            },
+                            checked = worldState.stickerAlertEnabled,
+                            onCheckedChange = { enabled -> onUpdateWorldSettings { it.copy(stickerAlertEnabled = enabled) } },
+                            switchTestTag = "world_sticker_alert_switch"
+                        )
+
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            text = "Boss & Field Blacklist (Skipped by Quests, Puffs & Rotations)",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BronzeBright
+                        )
+                        Spacer(Modifier.height(6.dp))
+                        val blacklistedSet = remember(worldState.blacklistedFields) {
+                            worldState.blacklistedFields.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                        }
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            listOf("Stump Field", "Coconut Field", "Pepper Patch", "Mountain Top Field", "Spider Field").forEach { field ->
+                                val isBlocked = field in blacklistedSet
+                                BronzeChipButton(
+                                    label = if (isBlocked) "Skip: ${field.substringBefore(" Field").substringBefore(" Patch")}" else field.substringBefore(" Field").substringBefore(" Patch"),
+                                    selected = isBlocked,
+                                    onClick = {
+                                        val nextSet = if (isBlocked) blacklistedSet - field else blacklistedSet + field
+                                        onUpdateWorldSettings { it.copy(blacklistedFields = nextSet.joinToString(",")) }
+                                    },
+                                    testTag = "world_blacklist_${field.lowercase().replace(" ", "_")}"
+                                )
+                            }
+                        }
 
                         Spacer(Modifier.height(8.dp))
                         BronzeAccentButton(
@@ -558,6 +675,20 @@ fun WorldScreen(
                             checked = worldState.nectarPriorityBalancer,
                             onCheckedChange = { enabled -> onUpdateWorldSettings { it.copy(nectarPriorityBalancer = enabled) } }
                         )
+                        ActionToggleRow(
+                            title = "Auto-Nectar Condenser",
+                            subtitle = if (visionState.nectarOcrSummary.isNotBlank()) {
+                                "${visionState.nectarOcrSummary} • CD ${MacroEngine.formatDuration(worldState.nectarCondenserCooldownRemainingSec)}"
+                            } else {
+                                "Bottles nectar >= 96% • CD ${MacroEngine.formatDuration(worldState.nectarCondenserCooldownRemainingSec)}"
+                            },
+                            actionLabel = "Bottle Now",
+                            checked = worldState.autoNectarCondenserEnabled,
+                            onAction = onTriggerNectarCondenser,
+                            onCheckedChange = { enabled -> onUpdateWorldSettings { it.copy(autoNectarCondenserEnabled = enabled) } },
+                            actionTestTag = "world_nectar_condenser_button",
+                            switchTestTag = "world_nectar_condenser_switch"
+                        )
 
                         Spacer(Modifier.height(6.dp))
                         Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -719,6 +850,40 @@ fun WorldScreen(
                             actionTestTag = "world_vicious_hunt_button",
                             switchTestTag = "world_vicious_hunt_switch"
                         )
+                        ActionToggleRow(
+                            title = "Wild Windy Bee Chase",
+                            subtitle = if (runtimeState.windyBeeDetected) {
+                                "Windy cloud spotted! Auto-chasing..."
+                            } else {
+                                "Chases Windy Bee clouds spotted via OCR"
+                            },
+                            actionLabel = "Chase",
+                            checked = worldState.windyBeeChaseEnabled,
+                            onAction = onTriggerWindyChase,
+                            onCheckedChange = { enabled -> onUpdateWorldSettings { it.copy(windyBeeChaseEnabled = enabled) } },
+                            actionTestTag = "world_windy_chase_button",
+                            switchTestTag = "world_windy_chase_switch"
+                        )
+                        ActionToggleRow(
+                            title = "Stick Bug Totem Sweep",
+                            subtitle = "CD ${MacroEngine.formatDuration(worldState.stickBugCooldownRemainingSec)}",
+                            actionLabel = "Sweep",
+                            checked = worldState.stickBugAutoRunEnabled,
+                            onAction = onTriggerStickBug,
+                            onCheckedChange = { enabled -> onUpdateWorldSettings { it.copy(stickBugAutoRunEnabled = enabled) } },
+                            actionTestTag = "world_stick_bug_button",
+                            switchTestTag = "world_stick_bug_switch"
+                        )
+                        ActionToggleRow(
+                            title = "Firefly Night Collector",
+                            subtitle = "Sweeps night fields for Moon Charms & Glitter",
+                            actionLabel = "Collect",
+                            checked = worldState.fireflyNightCollectEnabled,
+                            onAction = onTriggerFireflySweep,
+                            onCheckedChange = { enabled -> onUpdateWorldSettings { it.copy(fireflyNightCollectEnabled = enabled) } },
+                            actionTestTag = "world_firefly_button",
+                            switchTestTag = "world_firefly_switch"
+                        )
 
                         // Memory Match
                         ActionToggleRow(
@@ -729,6 +894,15 @@ fun WorldScreen(
                             onAction = onRunMemoryMatch,
                             onCheckedChange = { enabled -> onUpdateWorldSettings { it.copy(memoryMatchEnabled = enabled) } },
                             actionTestTag = "world_run_memory_match_button"
+                        )
+
+                        // Mondo Chick Hourly Auto-Drop
+                        WorldSwitchRow(
+                            title = "Mondo Chick Hourly (:00) Auto-Drop",
+                            subtitle = "Auto-walks to Mountain Top at :00 every hour for Mondo Chick loot & blessing",
+                            checked = worldState.mondoHourlyAutoDropEnabled,
+                            onCheckedChange = { enabled -> onUpdateWorldSettings { it.copy(mondoHourlyAutoDropEnabled = enabled) } },
+                            switchTestTag = "world_mondo_hourly_switch"
                         )
 
                         // Ant Challenge
@@ -742,6 +916,48 @@ fun WorldScreen(
                             actionTestTag = "world_run_ant_challenge_button",
                             switchTestTag = "world_ant_challenge_switch"
                         )
+
+                        // Robo Bear Challenge Runner
+                        ActionToggleRow(
+                            title = "Robo Bear Challenge Runner",
+                            subtitle = "Max ${worldState.roboBearMaxRounds} rounds • CD ${MacroEngine.formatDuration(worldState.roboBearCooldownRemainingSec)}",
+                            actionLabel = "Run RBC",
+                            checked = worldState.roboBearAutoEnabled,
+                            onAction = onTriggerRoboChallenge,
+                            onCheckedChange = { enabled -> onUpdateWorldSettings { it.copy(roboBearAutoEnabled = enabled) } },
+                            actionTestTag = "world_robo_challenge_button",
+                            switchTestTag = "world_robo_challenge_switch"
+                        )
+                        if (worldState.roboBearAutoEnabled) {
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "Max Robo Challenge Rounds",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CreamSecondary
+                                )
+                                Text(
+                                    text = "${worldState.roboBearMaxRounds} rounds",
+                                    fontFamily = JetBrainsMonoFamily,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = HoneyGlow
+                                )
+                            }
+                            Slider(
+                                value = worldState.roboBearMaxRounds.toFloat().coerceIn(3f, 15f),
+                                onValueChange = { rounds ->
+                                    onUpdateWorldSettings { it.copy(roboBearMaxRounds = rounds.roundToInt().coerceIn(3, 15)) }
+                                },
+                                valueRange = 3f..15f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = HoneyGlow,
+                                    activeTrackColor = BronzePrimary,
+                                    inactiveTrackColor = EspressoDeepest
+                                )
+                            )
+                        }
 
                         // Wind Shrine
                         ActionToggleRow(
@@ -970,7 +1186,7 @@ fun WorldScreen(
                                         color = CreamPrimary
                                     )
                                     Text(
-                                        text = "Automates Slots 2-7 (Micro-Converter, Gumdrops, Stinger...)",
+                                        text = "Automates Slots 2-7 (Micro-Converters, Twirlygigs, Honeysuckles, Buffs)",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = CreamMuted
                                     )
@@ -989,7 +1205,7 @@ fun WorldScreen(
                             subtitle = if (runtimeState.activeBoostOcrLabel.isNotBlank()) {
                                 "Active boost: ${runtimeState.activeBoostOcrLabel}"
                             } else {
-                                "Holds Glitter / Drink / Dice (#4,#5,#7) until Field Boost or Winds"
+                                "Holds Glitter / Drink / Dice / Extracts until Field Boost or Winds"
                             },
                             checked = worldState.smartBuffSyncEnabled,
                             onCheckedChange = { enabled -> onUpdateWorldSettings { it.copy(smartBuffSyncEnabled = enabled) } }
@@ -1007,7 +1223,8 @@ fun WorldScreen(
                                     buttonLabel = "Use",
                                     checked = rule.enabled,
                                     onAction = { onTriggerHotbarItem(rule.slot) },
-                                    onCheckedChange = { onToggleHotbarItem(rule.slot, it) }
+                                    onCheckedChange = { onToggleHotbarItem(rule.slot, it) },
+                                    onEdit = { hotbarPicker = rule }
                                 )
                             }
                         }
@@ -1087,6 +1304,116 @@ fun WorldScreen(
             }
         )
     }
+
+    hotbarPicker?.let { rule ->
+        var draftItemName by remember(rule.slot) { mutableStateOf(rule.itemName) }
+        var draftMode by remember(rule.slot) { mutableStateOf(rule.triggerMode) }
+        var draftInterval by remember(rule.slot) { mutableStateOf(rule.intervalSeconds) }
+
+        AlertDialog(
+            onDismissRequest = { hotbarPicker = null },
+            containerColor = EspressoCard,
+            title = {
+                Text(
+                    text = "Configure Hotbar #${rule.slot}",
+                    color = HoneyGlow,
+                    style = MaterialTheme.typography.titleLarge
+                )
+            },
+            text = {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.verticalScroll(rememberScrollState())
+                ) {
+                    Text(
+                        text = "ITEM / MATERIAL",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BronzeBright,
+                        fontWeight = FontWeight.Bold
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        WorldAutomationState.popularHotbarItems.forEach { item ->
+                            BronzeChipButton(
+                                label = item,
+                                selected = draftItemName == item,
+                                onClick = {
+                                    draftItemName = item
+                                    if (item.contains("Micro-Converter", ignoreCase = true)) {
+                                        draftMode = HotbarTriggerMode.ON_BAG_THRESHOLD
+                                    } else if (item.contains("Whirligig", ignoreCase = true) || item.contains("Twirlygig", ignoreCase = true)) {
+                                        draftMode = HotbarTriggerMode.ON_DRIFT
+                                    } else if (item.contains("Stinger", ignoreCase = true)) {
+                                        draftMode = HotbarTriggerMode.ON_BOSS
+                                    }
+                                }
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        text = "TRIGGER STRATEGY",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = BronzeBright,
+                        fontWeight = FontWeight.Bold
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        HotbarTriggerMode.entries.forEach { mode ->
+                            BronzeChipButton(
+                                label = mode.label,
+                                selected = draftMode == mode,
+                                onClick = { draftMode = mode }
+                            )
+                        }
+                    }
+
+                    if (draftMode == HotbarTriggerMode.ON_TIMER) {
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            text = "TIMER INTERVAL: ${draftInterval}s",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BronzeBright,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            listOf(60, 120, 180, 300, 600, 900).forEach { sec ->
+                                BronzeChipButton(
+                                    label = "${sec}s",
+                                    selected = draftInterval == sec,
+                                    onClick = { draftInterval = sec },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                BronzePrimaryButton(
+                    onClick = {
+                        onUpdateHotbarItem(rule.slot, draftItemName, draftMode, draftInterval)
+                        hotbarPicker = null
+                    }
+                ) {
+                    Text("Save Slot #${rule.slot}")
+                }
+            },
+            dismissButton = {
+                BronzeOutlinedButton(onClick = { hotbarPicker = null }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
 }
 
 @Composable
@@ -1094,7 +1421,8 @@ private fun WorldSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    switchTestTag: String? = null
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1110,7 +1438,8 @@ private fun WorldSwitchRow(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
-            colors = worldSwitchColors()
+            colors = worldSwitchColors(),
+            modifier = if (switchTestTag != null) Modifier.testTag(switchTestTag) else Modifier
         )
     }
 }

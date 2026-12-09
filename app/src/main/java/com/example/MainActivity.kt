@@ -4,6 +4,7 @@ import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.WindowManager
@@ -12,7 +13,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -61,8 +68,10 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,10 +85,13 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -300,9 +312,17 @@ fun HoneyMacroMainShell(currentUserId: String) {
     val toggleScreenVision: () -> Unit = {
         if (runtimeState.visionProjectionActive) {
             viewModel.stopVisionProjection(context)
+        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            if (!viewModel.startAccessibilityVision()) {
+                viewModel.showBanner("Enable Honey Macro in Accessibility Settings once so Screen OCR can always see your screen with no popup")
+            }
         } else {
-            val mgr = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-            mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
+            try {
+                val mgr = context.getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+                mediaProjectionLauncher.launch(mgr.createScreenCaptureIntent())
+            } catch (_: Throwable) {
+                viewModel.showBanner("Could not start Screen Vision on this device")
+            }
         }
     }
 
@@ -338,17 +358,49 @@ fun HoneyMacroMainShell(currentUserId: String) {
 
     LaunchedEffect(bannerMessage) {
         val msg = bannerMessage ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(msg)
+        val needsAccessibilityAction = msg.contains("Accessibility", ignoreCase = true)
+        val result = snackbarHostState.showSnackbar(
+            message = msg,
+            actionLabel = if (needsAccessibilityAction) "Settings" else null,
+            duration = if (needsAccessibilityAction) SnackbarDuration.Long else SnackbarDuration.Short
+        )
+        if (result == SnackbarResult.ActionPerformed && needsAccessibilityAction) {
+            try {
+                context.startActivity(
+                    Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                )
+            } catch (_: Exception) {
+            }
+        }
         viewModel.clearBanner()
     }
 
     val navigateToTab: (String) -> Unit = { route ->
-        navController.navigate(route) {
-            popUpTo(navController.graph.findStartDestination().id) {
-                saveState = true
+        try {
+            navController.navigate(route) {
+                popUpTo(navController.graph.findStartDestination().id) {
+                    saveState = true
+                }
+                launchSingleTop = true
+                restoreState = true
             }
-            launchSingleTop = true
-            restoreState = true
+        } catch (_: Exception) {
+        }
+    }
+
+    val pendingOpenRoute by MacroEngine.pendingOpenRoute.collectAsStateWithLifecycle()
+    LaunchedEffect(pendingOpenRoute) {
+        val route = pendingOpenRoute ?: return@LaunchedEffect
+        MacroEngine.pendingOpenRoute.value = null
+        if (route == ROUTE_CALIBRATION) {
+            try {
+                navController.navigate(ROUTE_CALIBRATION) { launchSingleTop = true }
+            } catch (_: Exception) {
+            }
+        } else {
+            navigateToTab(route)
         }
     }
 
@@ -530,19 +582,24 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     onOpenCalibration = { navController.navigate(ROUTE_CALIBRATION) },
                                     onNavigateToAutomation = { navigateToTab(ROUTE_AUTOMATION) },
                                     onNavigateToAnalytics = { navigateToTab(ROUTE_ANALYTICS) },
-                                    onClearLogs = viewModel::clearLogs
+                                    onClearLogs = viewModel::clearLogs,
+                                    onSkipQueuedObjective = viewModel::skipNextQueuedObjective,
+                                    onClearQueuedObjectives = viewModel::clearQueuedObjectives,
+                                    isCalibrationConfigured = calibration != com.example.model.DeviceCalibration()
                                 )
                             }
                             composable(ROUTE_WORLD) {
                                 WorldScreen(
                                     runtimeState = runtimeState,
                                     worldState = worldState,
+                                    visionState = visionState,
                                     onUpdateWorldSettings = viewModel::updateWorldSettings,
                                     onForceConvertNow = { viewModel.triggerManualConvert(context) },
                                     onTriggerMegaBoost = viewModel::triggerMegaBoostRotation,
                                     onRunMemoryMatch = viewModel::runMemoryMatchNow,
                                     onToggleHotbarItem = viewModel::toggleHotbarItem,
                                     onTriggerHotbarItem = viewModel::triggerHotbarItemNow,
+                                    onUpdateHotbarItem = viewModel::updateHotbarItem,
                                     onConfigurePlanter = viewModel::configurePlanter,
                                     onTogglePlanterAuto = viewModel::togglePlanterAuto,
                                     onHarvestPlanterNow = viewModel::harvestPlanterNow,
@@ -558,6 +615,11 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     onClaimBeesmasNow = viewModel::claimBeesmasNow,
                                     onRebalanceNectars = viewModel::rebalancePlantersForLowestNectar,
                                     onTriggerViciousNightHunt = viewModel::triggerViciousNightHuntNow,
+                                    onTriggerWindyChase = viewModel::triggerWindyChaseNow,
+                                    onTriggerStickBug = viewModel::triggerStickBugNow,
+                                    onTriggerFireflySweep = viewModel::triggerFireflyNightSweepNow,
+                                    onTriggerNectarCondenser = viewModel::triggerNectarCondenserNow,
+                                    onTriggerRoboChallenge = viewModel::triggerRoboChallengeNow,
                                     onOpenCalibration = { navController.navigate(ROUTE_CALIBRATION) }
                                 )
                             }
@@ -580,6 +642,7 @@ fun HoneyMacroMainShell(currentUserId: String) {
                             composable(ROUTE_AUTOMATION) {
                                 AutomationScreen(
                                     activeProfile = activeProfile,
+                                    profiles = profiles,
                                     canDeleteProfile = profiles.size > 1,
                                     runtimeState = runtimeState,
                                     afkPreferences = afkPreferences,
@@ -630,8 +693,8 @@ fun HoneyMacroMainShell(currentUserId: String) {
                         }
                     }
 
-                    // Corner-Docked Floating Tab Overlay (Pause / Resume + Settings & Quick Toggles)
-                    if (afkPreferences.floatingTapEnabled) {
+                    // Corner-Docked Floating Tab Overlay (fallback in-app only when system Roblox overlay is not active)
+                    if (afkPreferences.floatingTapEnabled && !systemOverlayActive) {
                         FloatingMacroTabOverlay(
                             tabState = floatingTabState,
                             runtimeState = runtimeState,
@@ -663,7 +726,16 @@ fun HoneyMacroMainShell(currentUserId: String) {
                             onHideTab = {
                                 viewModel.setFloatingTabExpanded(false)
                                 viewModel.setFloatingTabVisible(false)
-                            }
+                            },
+                            onToggleVision = toggleScreenVision,
+                            onToggleMiniMode = { mini ->
+                                viewModel.updatePreferences { it.copy(floatingMiniMode = mini) }
+                            },
+                            onSelectOpacity = { opacity ->
+                                viewModel.updatePreferences { it.copy(floatingOpacity = opacity) }
+                            },
+                            onSkipQueuedObjective = viewModel::skipNextQueuedObjective,
+                            onClearQueue = viewModel::clearQueuedObjectives
                         )
                     }
                 }
@@ -735,6 +807,18 @@ private fun HoneyMacroTopBar(
         MacroStatus.IDLE -> CreamMuted
     }
 
+    val isActiveRun = status != MacroStatus.IDLE && status != MacroStatus.PAUSED
+    val pulseTransition = rememberInfiniteTransition(label = "topbar_pulse")
+    val pulseAlpha by pulseTransition.animateFloat(
+        initialValue = 0.4f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(850),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "topbar_pulse_alpha"
+    )
+
     Surface(
         color = EspressoSurface,
         border = BorderStroke(1.dp, BronzeDark.copy(alpha = 0.7f)),
@@ -754,16 +838,16 @@ private fun HoneyMacroTopBar(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(34.dp)
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(11.dp))
                         .background(BronzeSubtleBg)
-                        .border(1.5.dp, BronzeOutlineBrush, RoundedCornerShape(10.dp))
+                        .border(1.5.dp, BronzeOutlineBrush, RoundedCornerShape(11.dp))
                 ) {
-                    Text(
-                        text = "HM",
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = HoneyGlow
+                    Image(
+                        painter = painterResource(R.drawable.app_icon_honey_macro),
+                        contentDescription = "Honey Macro emblem",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.fillMaxSize()
                     )
                 }
                 Column {
@@ -793,6 +877,7 @@ private fun HoneyMacroTopBar(
                     modifier = Modifier
                         .size(8.dp)
                         .clip(CircleShape)
+                        .alpha(if (isActiveRun) pulseAlpha else 1f)
                         .background(dotColor)
                 )
                 Text(

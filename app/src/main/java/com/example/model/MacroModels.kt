@@ -34,6 +34,7 @@ data class MacroProfile(
     val recalibrateEveryLoops: Long = 8L,
     val autoReconnectEnabled: Boolean = true,
     val reconnectCooldownSec: Long = 15L,
+    val perFieldOverrides: String = "",
     val active: Boolean = true,
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
@@ -162,10 +163,14 @@ data class MacroRuntimeState(
     val discordMessagesSent: Int = 0,
     val cameraAlignmentsDone: Long = 0L,
     val liveHoneyOcrText: String = "",
+    val stuckSeconds: Int = 0,
+    val windyBeeDetected: Boolean = false,
+    val stickerSpottedLabel: String = "",
     val sparklineRates: List<Long> = listOf(0L, 0L, 0L, 0L, 0L, 0L),
     val honeyEarnedHistory: List<Long> = listOf(0L, 0L, 0L, 0L, 0L, 0L),
     val bagFillHistory: List<Int> = listOf(0, 0, 0, 0, 0, 0),
     val tokensHistory: List<Long> = listOf(0L, 0L, 0L, 0L, 0L, 0L),
+    val queuedObjectives: List<String> = emptyList(),
     val logs: List<MacroLogEntry> = emptyList()
 )
 
@@ -206,7 +211,12 @@ data class AfkPreferences(
     val roboCardScannerEnabled: Boolean = true,
     val feedTreatHotbarSlot: Int = 3,
     val neonberryHotbarSlot: Int = 4,
-    val bitterberryHotbarSlot: Int = 5
+    val bitterberryHotbarSlot: Int = 5,
+    val antiIdleJumpEnabled: Boolean = true,
+    val dayNightProfileSwitchEnabled: Boolean = false,
+    val overnightProfileName: String = "",
+    val floatingMiniMode: Boolean = false,
+    val floatingOpacity: Float = 0.95f
 )
 
 data class ScriptTemplateItem(
@@ -216,7 +226,35 @@ data class ScriptTemplateItem(
     val scriptBody: String
 )
 
+data class FieldGatherOverride(
+    val field: String,
+    val pattern: String? = null,
+    val minutes: Long? = null
+)
+
 object MacroCatalog {
+    fun parsePerFieldOverrides(raw: String): Map<String, FieldGatherOverride> {
+        if (raw.isBlank()) return emptyMap()
+        return raw.split(";")
+            .mapNotNull { entry ->
+                val parts = entry.split("|")
+                val fieldName = parts.getOrNull(0)?.trim()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val patternVal = parts.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
+                val minutesVal = parts.getOrNull(2)?.trim()?.toLongOrNull()?.coerceIn(3L, 120L)
+                if (patternVal == null && minutesVal == null) null
+                else fieldName to FieldGatherOverride(fieldName, patternVal, minutesVal)
+            }
+            .toMap()
+    }
+
+    fun formatPerFieldOverrides(overrides: Map<String, FieldGatherOverride>): String {
+        return overrides.values
+            .filter { it.field.isNotBlank() && (it.pattern != null || it.minutes != null) }
+            .joinToString(";") { ov ->
+                "${ov.field}|${ov.pattern.orEmpty()}|${ov.minutes?.toString().orEmpty()}"
+            }
+    }
+
     val fields = listOf(
         "Pine Tree Forest",
         "Pepper Patch",

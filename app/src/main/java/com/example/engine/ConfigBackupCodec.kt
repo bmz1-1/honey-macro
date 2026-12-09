@@ -74,6 +74,7 @@ object ConfigBackupCodec {
             put("recalibrateEveryLoops", profile.recalibrateEveryLoops)
             put("autoReconnectEnabled", profile.autoReconnectEnabled)
             put("reconnectCooldownSec", profile.reconnectCooldownSec)
+            put("perFieldOverrides", profile.perFieldOverrides)
         })
 
         root.put("world", JSONObject().apply {
@@ -104,6 +105,23 @@ object ConfigBackupCodec {
             put("antChallengeEnabled", world.antChallengeEnabled)
             put("beesmasEnabled", world.beesmasEnabled)
             put("nectarPriorityBalancer", world.nectarPriorityBalancer)
+            put("autoCannonShortcutsEnabled", world.autoCannonShortcutsEnabled)
+            put("stuckWatchdogEnabled", world.stuckWatchdogEnabled)
+            put("stuckTimeoutSeconds", world.stuckTimeoutSeconds)
+            put("blacklistedFields", world.blacklistedFields)
+            put("autoQuestDialogTapper", world.autoQuestDialogTapper)
+            put("windyBeeChaseEnabled", world.windyBeeChaseEnabled)
+            put("stickBugAutoRunEnabled", world.stickBugAutoRunEnabled)
+            put("fireflyNightCollectEnabled", world.fireflyNightCollectEnabled)
+            put("autoNectarCondenserEnabled", world.autoNectarCondenserEnabled)
+            put("stickerAlertEnabled", world.stickerAlertEnabled)
+            put("mondoHourlyAutoDropEnabled", world.mondoHourlyAutoDropEnabled)
+            put("boostOnlyMicroConverterEnabled", world.boostOnlyMicroConverterEnabled)
+            put("instantQuestTurnInEnabled", world.instantQuestTurnInEnabled)
+            put("roboBearAutoEnabled", world.roboBearAutoEnabled)
+            put("roboBearMaxRounds", world.roboBearMaxRounds)
+            put("hotbarRulesEncoded", world.hotbarRulesEncoded)
+            put("plantersEncoded", world.plantersEncoded)
         })
 
         // Never export sensitive discordWebhookUrl or vipServerUrl to keep shared configs safe
@@ -140,6 +158,11 @@ object ConfigBackupCodec {
             put("feedTreatHotbarSlot", prefs.feedTreatHotbarSlot)
             put("neonberryHotbarSlot", prefs.neonberryHotbarSlot)
             put("bitterberryHotbarSlot", prefs.bitterberryHotbarSlot)
+            put("antiIdleJumpEnabled", prefs.antiIdleJumpEnabled)
+            put("dayNightProfileSwitchEnabled", prefs.dayNightProfileSwitchEnabled)
+            put("overnightProfileName", prefs.overnightProfileName)
+            put("floatingMiniMode", prefs.floatingMiniMode)
+            put("floatingOpacity", prefs.floatingOpacity.toDouble())
         })
 
         return root.toString(2)
@@ -211,7 +234,8 @@ object ConfigBackupCodec {
                     driftSensitivity = pObj.optLong("driftSensitivity", currentProfile.driftSensitivity).coerceIn(1L, 100L),
                     recalibrateEveryLoops = pObj.optLong("recalibrateEveryLoops", currentProfile.recalibrateEveryLoops).coerceIn(1L, 50L),
                     autoReconnectEnabled = pObj.optBoolean("autoReconnectEnabled", currentProfile.autoReconnectEnabled),
-                    reconnectCooldownSec = pObj.optLong("reconnectCooldownSec", currentProfile.reconnectCooldownSec).coerceIn(5L, 300L)
+                    reconnectCooldownSec = pObj.optLong("reconnectCooldownSec", currentProfile.reconnectCooldownSec).coerceIn(5L, 300L),
+                    perFieldOverrides = pObj.optString("perFieldOverrides", currentProfile.perFieldOverrides).take(500)
                 )
             } else {
                 currentProfile
@@ -246,7 +270,24 @@ object ConfigBackupCodec {
                     blenderRecipe = wObj.optString("blenderRecipe", currentWorld.blenderRecipe),
                     antChallengeEnabled = wObj.optBoolean("antChallengeEnabled", currentWorld.antChallengeEnabled),
                     beesmasEnabled = wObj.optBoolean("beesmasEnabled", currentWorld.beesmasEnabled),
-                    nectarPriorityBalancer = wObj.optBoolean("nectarPriorityBalancer", currentWorld.nectarPriorityBalancer)
+                    nectarPriorityBalancer = wObj.optBoolean("nectarPriorityBalancer", currentWorld.nectarPriorityBalancer),
+                    autoCannonShortcutsEnabled = wObj.optBoolean("autoCannonShortcutsEnabled", currentWorld.autoCannonShortcutsEnabled),
+                    stuckWatchdogEnabled = wObj.optBoolean("stuckWatchdogEnabled", currentWorld.stuckWatchdogEnabled),
+                    stuckTimeoutSeconds = wObj.optInt("stuckTimeoutSeconds", currentWorld.stuckTimeoutSeconds).coerceIn(30, 180),
+                    blacklistedFields = wObj.optString("blacklistedFields", currentWorld.blacklistedFields).take(260),
+                    autoQuestDialogTapper = wObj.optBoolean("autoQuestDialogTapper", currentWorld.autoQuestDialogTapper),
+                    windyBeeChaseEnabled = wObj.optBoolean("windyBeeChaseEnabled", currentWorld.windyBeeChaseEnabled),
+                    stickBugAutoRunEnabled = wObj.optBoolean("stickBugAutoRunEnabled", currentWorld.stickBugAutoRunEnabled),
+                    fireflyNightCollectEnabled = wObj.optBoolean("fireflyNightCollectEnabled", currentWorld.fireflyNightCollectEnabled),
+                    autoNectarCondenserEnabled = wObj.optBoolean("autoNectarCondenserEnabled", currentWorld.autoNectarCondenserEnabled),
+                    stickerAlertEnabled = wObj.optBoolean("stickerAlertEnabled", currentWorld.stickerAlertEnabled),
+                    mondoHourlyAutoDropEnabled = wObj.optBoolean("mondoHourlyAutoDropEnabled", currentWorld.mondoHourlyAutoDropEnabled),
+                    boostOnlyMicroConverterEnabled = wObj.optBoolean("boostOnlyMicroConverterEnabled", currentWorld.boostOnlyMicroConverterEnabled),
+                    instantQuestTurnInEnabled = wObj.optBoolean("instantQuestTurnInEnabled", currentWorld.instantQuestTurnInEnabled),
+                    roboBearAutoEnabled = wObj.optBoolean("roboBearAutoEnabled", currentWorld.roboBearAutoEnabled),
+                    roboBearMaxRounds = wObj.optInt("roboBearMaxRounds", currentWorld.roboBearMaxRounds).coerceIn(3, 25),
+                    hotbarRulesEncoded = wObj.optString("hotbarRulesEncoded", currentWorld.hotbarRulesEncoded).take(800),
+                    plantersEncoded = wObj.optString("plantersEncoded", currentWorld.plantersEncoded).take(800)
                 )
             } else {
                 currentWorld
@@ -286,7 +327,12 @@ object ConfigBackupCodec {
                     roboCardScannerEnabled = prefObj.optBoolean("roboCardScannerEnabled", currentPrefs.roboCardScannerEnabled),
                     feedTreatHotbarSlot = prefObj.optInt("feedTreatHotbarSlot", currentPrefs.feedTreatHotbarSlot).coerceIn(1, 7),
                     neonberryHotbarSlot = prefObj.optInt("neonberryHotbarSlot", currentPrefs.neonberryHotbarSlot).coerceIn(1, 7),
-                    bitterberryHotbarSlot = prefObj.optInt("bitterberryHotbarSlot", currentPrefs.bitterberryHotbarSlot).coerceIn(1, 7)
+                    bitterberryHotbarSlot = prefObj.optInt("bitterberryHotbarSlot", currentPrefs.bitterberryHotbarSlot).coerceIn(1, 7),
+                    antiIdleJumpEnabled = prefObj.optBoolean("antiIdleJumpEnabled", currentPrefs.antiIdleJumpEnabled),
+                    dayNightProfileSwitchEnabled = prefObj.optBoolean("dayNightProfileSwitchEnabled", currentPrefs.dayNightProfileSwitchEnabled),
+                    overnightProfileName = prefObj.optString("overnightProfileName", currentPrefs.overnightProfileName).take(50),
+                    floatingMiniMode = prefObj.optBoolean("floatingMiniMode", currentPrefs.floatingMiniMode),
+                    floatingOpacity = finiteFloat(prefObj.optDouble("floatingOpacity", currentPrefs.floatingOpacity.toDouble()), currentPrefs.floatingOpacity).coerceIn(0.35f, 1.0f)
                 )
             } else {
                 currentPrefs

@@ -31,6 +31,8 @@ class HoneyMacroForegroundService : Service() {
             }
             ACTION_STOP -> {
                 MacroEngine.stop(this, saveSession = true)
+                HoneyMacroAccessibilityService.instance?.stopAccessibilityVisionLoop()
+                HoneyVisionProjectionService.stop(this)
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -40,14 +42,19 @@ class HoneyMacroForegroundService : Service() {
         val summary = intent?.getStringExtra(EXTRA_SUMMARY) ?: "Pine Tree Forest"
         val notification = buildNotification(isPaused, summary)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
+        } catch (_: Throwable) {
+            stopSelf()
+            return START_NOT_STICKY
         }
 
         return START_STICKY
@@ -73,7 +80,9 @@ class HoneyMacroForegroundService : Service() {
         val openAppIntent = PendingIntent.getActivity(
             this,
             0,
-            Intent(this, MainActivity::class.java),
+            Intent(this, MainActivity::class.java).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         val pauseResumeIntent = PendingIntent.getService(
@@ -93,8 +102,14 @@ class HoneyMacroForegroundService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
+        val visionActive = HoneyMacroAccessibilityService.instance?.isAccessibilityVisionRunning() == true
         val toggleLabel = if (isPaused) getString(R.string.floating_pill_resume) else getString(R.string.floating_pill_pause)
-        val title = if (isPaused) "Honey Macro • Paused" else "Honey Macro • Farming Active"
+        val title = when {
+            isPaused && visionActive -> "Honey Macro • Paused (OCR Watching)"
+            isPaused -> "Honey Macro • Paused"
+            visionActive -> "Honey Macro • Active + Screen OCR"
+            else -> "Honey Macro • Farming Active"
+        }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_launcher_foreground)

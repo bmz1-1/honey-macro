@@ -51,6 +51,7 @@ object MacroEngine {
     private var runnerJob: Job? = null
     private var elapsedTickerJob: Job? = null
     private var visionCollectorJob: Job? = null
+    private var hiveUtilityJob: Job? = null
     private var logCounter = 0L
 
     private val _state = MutableStateFlow(MacroRuntimeState())
@@ -58,6 +59,29 @@ object MacroEngine {
 
     private val _worldState = MutableStateFlow(WorldAutomationState())
     val worldState: StateFlow<WorldAutomationState> = _worldState.asStateFlow()
+
+    private val _activeProfileFlow = MutableStateFlow(MacroProfile())
+    val activeProfileFlow: StateFlow<MacroProfile> = _activeProfileFlow.asStateFlow()
+
+    private val _afkPrefsFlow = MutableStateFlow(AfkPreferences())
+    val afkPrefsFlow: StateFlow<AfkPreferences> = _afkPrefsFlow.asStateFlow()
+
+    val pendingOpenRoute = MutableStateFlow<String?>(null)
+
+    @Volatile
+    var onOverlaySaveProfile: ((MacroProfile) -> Unit)? = null
+
+    @Volatile
+    var onOverlayUpdatePreferences: (((AfkPreferences) -> AfkPreferences) -> Unit)? = null
+
+    @Volatile
+    var onOverlaySelectCornerGravity: ((Int) -> Unit)? = null
+
+    @Volatile
+    var onOverlayHideTab: (() -> Unit)? = null
+
+    @Volatile
+    var onOverlaySwitchProfileName: ((String) -> Unit)? = null
 
     private var currentCalibration: DeviceCalibration = DeviceCalibration()
     private var currentAfkPrefs: AfkPreferences = AfkPreferences()
@@ -124,6 +148,33 @@ object MacroEngine {
     @Volatile
     private var lastHiveGuardNoticeMs = 0L
 
+    @Volatile
+    private var lastProgressSnapshotMs = System.currentTimeMillis()
+
+    @Volatile
+    private var lastBagSnapshot = -1
+
+    @Volatile
+    private var lastWindyAlertMs = 0L
+
+    @Volatile
+    private var lastStickerAlertMs = 0L
+
+    @Volatile
+    private var lastAntiIdleJumpSec = 0L
+
+    @Volatile
+    private var lastNightProfileSwitchHour = -1
+
+    @Volatile
+    private var lastStuckResetMs = 0L
+
+    @Volatile
+    private var lastMondoHourlyTriggerHour = -1
+
+    @Volatile
+    private var lastInstantQuestTurnInMs = 0L
+
     private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.US)
 
     init {
@@ -176,6 +227,18 @@ object MacroEngine {
                     ""
                 }
 
+                if (ocrHoneyDelta > 0L || effectiveBagPercent != lastBagSnapshot) {
+                    lastBagSnapshot = effectiveBagPercent
+                    lastProgressSnapshotMs = System.currentTimeMillis()
+                }
+
+                val stickerText = if (vision.projectionActive && worldNow.stickerAlertEnabled) {
+                    vision.stickerSpottedText
+                } else {
+                    ""
+                }
+                val windyField = if (vision.projectionActive) vision.windyFieldDetected else null
+
                 _state.update { current ->
                     current.copy(
                         visionProjectionActive = vision.projectionActive,
@@ -190,7 +253,45 @@ object MacroEngine {
                         hottestQuadrant = if (vision.projectionActive) vision.hottestPlayQuadrant else "CENTER",
                         activeBoostOcrLabel = if (vision.projectionActive) vision.activeBoostLabel else "",
                         amuletOcrHint = amuletHint,
-                        roboCardHint = roboHint
+                        roboCardHint = roboHint,
+                        windyBeeDetected = windyField != null,
+                        stickerSpottedLabel = stickerText,
+                        stuckSeconds = if (ocrHoneyDelta > 0L) 0 else current.stuckSeconds
+                    )
+                }
+
+                // Wild Windy Bee OCR Chase
+                if (vision.projectionActive &&
+                    worldNow.windyBeeChaseEnabled &&
+                    windyField != null &&
+                    !isFieldBlacklisted(windyField, worldNow) &&
+                    System.currentTimeMillis() - lastWindyAlertMs > 90_000L
+                ) {
+                    lastWindyAlertMs = System.currentTimeMillis()
+                    appendLog(LogCategory.VISION, "Wild Windy Bee spotted in $windyField — queuing cloud chase!")
+                    AudioAlertHelper.playChime(currentAfkPrefs.audioAlertsEnabled, AlertToneType.RARE_SPAWN)
+                    sendDiscordAlertIfEnabled(
+                        title = "Wild Windy Bee Spotted",
+                        description = "Cloud chase queued for $windyField.",
+                        color = 0x6AD6E6
+                    )
+                    synchronized(pendingWorldObjectives) {
+                        if (pendingWorldObjectives.none { it.first == "windy_bee" }) {
+                            pendingWorldObjectives.addLast("windy_bee" to false)
+                        }
+                    }
+                    syncQueueTelemetry()
+                }
+
+                // Field Sticker Spawn OCR Alert
+                if (stickerText.isNotBlank() && System.currentTimeMillis() - lastStickerAlertMs > 45_000L) {
+                    lastStickerAlertMs = System.currentTimeMillis()
+                    appendLog(LogCategory.VISION, "Sticker Alert: $stickerText in ${_state.value.activeField}!")
+                    AudioAlertHelper.playChime(currentAfkPrefs.audioAlertsEnabled, AlertToneType.RARE_SPAWN)
+                    sendDiscordAlertIfEnabled(
+                        title = "Field Sticker Spawn Detected",
+                        description = "$stickerText spotted near ${_state.value.activeField}!",
+                        color = 0xE4B857
                     )
                 }
 
@@ -211,9 +312,13 @@ object MacroEngine {
                     lastRareEventLogged = ""
                 }
 
-                // Puffshroom Chain Tracker
+                // Puffshroom Chain Tracker (skip blacklisted fields)
                 val puffNext = vision.puffshroomNextField
-                if (vision.projectionActive && worldNow.puffshroomChainEnabled && puffNext != null) {
+                if (vision.projectionActive &&
+                    worldNow.puffshroomChainEnabled &&
+                    puffNext != null &&
+                    !isFieldBlacklisted(puffNext, worldNow)
+                ) {
                     val alreadyTracking = activePuffChainField == puffNext && System.currentTimeMillis() < puffChainExpiresAtMs
                     activePuffChainField = puffNext
                     puffChainExpiresAtMs = System.currentTimeMillis() + 65_000L
@@ -269,6 +374,7 @@ object MacroEngine {
                     worldNow.followQuestOcrField &&
                     activeProfile.autoQuestsEnabled &&
                     ocrField != null &&
+                    !isFieldBlacklisted(ocrField, worldNow) &&
                     ocrField != activeQuestFieldOverride
                 ) {
                     activeQuestFieldOverride = ocrField
@@ -294,7 +400,19 @@ object MacroEngine {
 
     fun applyAfkPreferences(prefs: AfkPreferences) {
         currentAfkPrefs = prefs
+        _afkPrefsFlow.value = prefs
         ScreenVisionEngine.updateChatWatchKeyword(prefs.chatWatchKeyword)
+    }
+
+    fun updateProfileFromOverlay(updated: MacroProfile) {
+        updateProfileConfig(updated)
+        onOverlaySaveProfile?.invoke(updated)
+    }
+
+    fun updatePreferencesFromOverlay(transform: (AfkPreferences) -> AfkPreferences) {
+        val next = transform(currentAfkPrefs)
+        applyAfkPreferences(next)
+        onOverlayUpdatePreferences?.invoke(transform)
     }
 
     fun updatePathRecorderStatus(targetName: String, legCount: Int) {
@@ -340,7 +458,60 @@ object MacroEngine {
                 blenderRecipe = settings.blenderRecipe,
                 antChallengeEnabled = settings.antChallengeEnabled,
                 beesmasEnabled = settings.beesmasEnabled,
-                nectarPriorityBalancer = settings.nectarPriorityBalancer
+                nectarPriorityBalancer = settings.nectarPriorityBalancer,
+                autoCannonShortcutsEnabled = settings.autoCannonShortcutsEnabled,
+                stuckWatchdogEnabled = settings.stuckWatchdogEnabled,
+                stuckTimeoutSeconds = settings.stuckTimeoutSeconds,
+                blacklistedFields = settings.blacklistedFields,
+                autoQuestDialogTapper = settings.autoQuestDialogTapper,
+                windyBeeChaseEnabled = settings.windyBeeChaseEnabled,
+                stickBugAutoRunEnabled = settings.stickBugAutoRunEnabled,
+                fireflyNightCollectEnabled = settings.fireflyNightCollectEnabled,
+                autoNectarCondenserEnabled = settings.autoNectarCondenserEnabled,
+                stickerAlertEnabled = settings.stickerAlertEnabled,
+                mondoHourlyAutoDropEnabled = settings.mondoHourlyAutoDropEnabled,
+                boostOnlyMicroConverterEnabled = settings.boostOnlyMicroConverterEnabled,
+                instantQuestTurnInEnabled = settings.instantQuestTurnInEnabled,
+                roboBearAutoEnabled = settings.roboBearAutoEnabled,
+                roboBearMaxRounds = settings.roboBearMaxRounds,
+                hotbarItems = WorldPersistedSettings.decodeHotbarRules(settings.hotbarRulesEncoded)?.let { decodedList ->
+                    val bySlot = decodedList.associateBy { it.slot }
+                    it.hotbarItems.map { current ->
+                        val restored = bySlot[current.slot]
+                        if (restored == null) {
+                            current
+                        } else {
+                            val keepRemaining = if (current.itemName == restored.itemName &&
+                                current.intervalSeconds == restored.intervalSeconds &&
+                                current.triggerMode == restored.triggerMode
+                            ) {
+                                current.remainingSeconds
+                            } else {
+                                restored.remainingSeconds
+                            }
+                            restored.copy(remainingSeconds = keepRemaining)
+                        }
+                    }
+                } ?: it.hotbarItems,
+                planters = WorldPersistedSettings.decodePlanters(settings.plantersEncoded)?.let { decodedList ->
+                    val bySlot = decodedList.associateBy { it.slotIndex }
+                    it.planters.map { current ->
+                        val restored = bySlot[current.slotIndex]
+                        if (restored == null) {
+                            current
+                        } else {
+                            val keepRemaining = if (current.planterType == restored.planterType &&
+                                current.field == restored.field &&
+                                current.nectarType == restored.nectarType
+                            ) {
+                                current.remainingSeconds
+                            } else {
+                                restored.remainingSeconds
+                            }
+                            restored.copy(remainingSeconds = keepRemaining)
+                        }
+                    }
+                } ?: it.planters
             )
         }
         _state.update { it.copy(stumpSnailActive = settings.stumpSnailParkMode) }
@@ -374,16 +545,23 @@ object MacroEngine {
                 }
             )
         }
+        dispatchHotbarWithEffects(slot, usedName)
+        if (usedName.isNotEmpty()) {
+            appendLog(LogCategory.TOKEN, "Triggered Hotbar #$slot ($usedName).")
+        }
+    }
+
+    private fun dispatchHotbarWithEffects(slot: Int, usedName: String) {
         HoneyMacroAccessibilityService.instance?.dispatchHotbarSlot(slot)
         if (usedName.contains("Micro-Converter", ignoreCase = true)) {
             _state.update { it.copy(bagFillPercent = 0, conversionsCompleted = it.conversionsCompleted + 1L) }
-            appendLog(LogCategory.CONVERT, "Micro-Converter: backpack 100% converted to honey!")
+            appendLog(LogCategory.HIVE, "Micro-Converter: backpack 100% converted to honey!")
         } else if (usedName.contains("Honeysuckle", ignoreCase = true)) {
             _state.update {
                 val reduced = (it.bagFillPercent - 35).coerceAtLeast(0)
                 it.copy(bagFillPercent = reduced)
             }
-            appendLog(LogCategory.CONVERT, "Honeysuckles: 35% pollen converted instantly on the field!")
+            appendLog(LogCategory.HIVE, "Honeysuckles: 35% pollen converted instantly on the field!")
         } else if (usedName.contains("Whirligig", ignoreCase = true) || usedName.contains("Twirlygig", ignoreCase = true)) {
             _state.update {
                 it.copy(
@@ -393,9 +571,6 @@ object MacroEngine {
                 )
             }
             appendLog(LogCategory.DRIFT, "Whirligig / Twirlygig active: elevated token vortex & drift cleared!")
-        }
-        if (usedName.isNotEmpty()) {
-            appendLog(LogCategory.TOKEN, "Triggered Hotbar #$slot ($usedName).")
         }
     }
 
@@ -416,7 +591,7 @@ object MacroEngine {
                 }
             )
         }
-        appendLog(LogCategory.SYSTEM, "Configured Hotbar Slot #$slot: $itemName (${triggerMode.label}, ${intervalSeconds}s).")
+        appendLog(LogCategory.GEAR, "Configured Hotbar Slot #$slot: $itemName (${triggerMode.label}, ${intervalSeconds}s).")
     }
 
     fun configurePlanter(slotIndex: Int, planterType: String, field: String, nectarType: String) {
@@ -565,13 +740,14 @@ object MacroEngine {
 
     fun updateProfileConfig(profile: MacroProfile) {
         activeProfile = profile
+        _activeProfileFlow.value = profile
         ScreenVisionEngine.updateActiveProfile(profile)
         activeQuestFieldOverride = null
         rotationFieldOverride = null
         rotationFieldIndex = 0
         val rotList = parseRotationFields(profile)
         val rotSec = if (profile.fieldRotationEnabled && rotList.size > 1) {
-            profile.rotationMinutesPerField.coerceIn(3L, 120L) * 60L
+            rotationDurationSecondsFor(profile, profile.targetField)
         } else {
             0L
         }
@@ -588,6 +764,72 @@ object MacroEngine {
         }
     }
 
+    private fun rotationDurationSecondsFor(profile: MacroProfile, fieldName: String): Long {
+        val overrides = MacroCatalog.parsePerFieldOverrides(profile.perFieldOverrides)
+        val mins = overrides[fieldName]?.minutes ?: profile.rotationMinutesPerField
+        return mins.coerceIn(3L, 120L) * 60L
+    }
+
+    fun friendlyObjectiveLabel(id: String): String = when {
+        id == "mondo" -> "Mondo Chick"
+        id == "king_beetle" -> "King Beetle"
+        id == "tunnel_bear" -> "Tunnel Bear"
+        id == "coco_crab" -> "Coconut Crab"
+        id == "vicious_night_hunt" -> "Vicious Night Hunt"
+        id == "vicious" -> "Vicious Bee"
+        id == "windy_bee" -> "Wild Windy Bee"
+        id == "stick_bug" -> "Stick Bug"
+        id == "fireflies" -> "Firefly Night"
+        id == "memory_match" -> "Memory Match"
+        id == "wind_shrine" -> "Wind Shrine"
+        id == "sticker_stack" -> "Sticker Stacker"
+        id == "blender" -> "Auto-Blender"
+        id == "ant_challenge" -> "Ant Challenge"
+        id == "robo_challenge" -> "Robo Challenge"
+        id == "nectar_condenser" -> "Nectar Condenser"
+        id == "balloon_decay_convert" -> "Balloon Blessing"
+        id == "wealth" -> "Wealth Clock"
+        id == "blue_boost" -> "Blue Booster"
+        id == "red_boost" -> "Red Booster"
+        id == "blueberry" -> "Blueberry Disp."
+        id == "glue" -> "Glue Dispenser"
+        id == "coconut" -> "Coconut Disp."
+        id.startsWith("planter:") -> {
+            val parts = id.split(":")
+            "Planter #${parts.getOrNull(1) ?: "1"} (${parts.getOrNull(2)?.substringBefore(" ") ?: "Field"})"
+        }
+        else -> id.replace('_', ' ').replaceFirstChar { it.uppercase() }
+    }
+
+    private fun syncQueueTelemetry() {
+        val snapshot = synchronized(pendingWorldObjectives) {
+            pendingWorldObjectives.map { friendlyObjectiveLabel(it.first) }
+        }
+        _state.update { it.copy(queuedObjectives = snapshot) }
+    }
+
+    fun skipNextQueuedObjective() {
+        val skipped = synchronized(pendingWorldObjectives) {
+            if (pendingWorldObjectives.isNotEmpty()) pendingWorldObjectives.removeFirst() else null
+        }
+        syncQueueTelemetry()
+        if (skipped != null) {
+            appendLog(LogCategory.QUEST, "Skipped queued objective: ${friendlyObjectiveLabel(skipped.first)}.")
+        }
+    }
+
+    fun clearQueuedObjectives() {
+        val count = synchronized(pendingWorldObjectives) {
+            val size = pendingWorldObjectives.size
+            pendingWorldObjectives.clear()
+            size
+        }
+        syncQueueTelemetry()
+        if (count > 0) {
+            appendLog(LogCategory.QUEST, "Cleared $count queued world objective(s).")
+        }
+    }
+
     fun cycleActiveField() {
         val rotList = parseRotationFields(activeProfile).ifEmpty {
             com.example.model.MacroCatalog.fields
@@ -601,7 +843,7 @@ object MacroEngine {
             it.copy(
                 activeField = nextField,
                 rotationRemainingSeconds = if (activeProfile.fieldRotationEnabled) {
-                    activeProfile.rotationMinutesPerField.coerceIn(3L, 120L) * 60L
+                    rotationDurationSecondsFor(activeProfile, nextField)
                 } else {
                     0L
                 }
@@ -611,12 +853,24 @@ object MacroEngine {
         AudioAlertHelper.playChime(currentAfkPrefs.audioAlertsEnabled, AlertToneType.FIELD_ROTATE)
     }
 
+    private fun isFieldBlacklisted(fieldName: String, world: WorldAutomationState = _worldState.value): Boolean {
+        val blocked = world.blacklistedFields
+            .split(',')
+            .map { it.trim().lowercase() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        return fieldName.trim().lowercase() in blocked
+    }
+
     private fun parseRotationFields(profile: MacroProfile): List<String> {
-        return profile.rotationFields
+        val world = _worldState.value
+        val raw = profile.rotationFields
             .split(',')
             .map { it.trim() }
             .filter { it.isNotEmpty() }
             .distinct()
+        val allowed = raw.filter { !isFieldBlacklisted(it, world) }
+        return allowed.ifEmpty { raw }
     }
 
     fun selectScript(script: MacroScript?) {
@@ -636,6 +890,7 @@ object MacroEngine {
                 pendingWorldObjectives.addLast(boosterId to false)
             }
         }
+        syncQueueTelemetry()
         _state.update {
             it.copy(
                 boostRotationActive = true,
@@ -664,6 +919,7 @@ object MacroEngine {
                 pendingWorldObjectives.addLast("memory_match" to false)
             }
         }
+        syncQueueTelemetry()
         appendLog(LogCategory.QUEST, "Memory Match Auto-Solver queued for Mountain Top.")
     }
 
@@ -675,6 +931,7 @@ object MacroEngine {
                 pendingWorldObjectives.addLast("wind_shrine" to false)
             }
         }
+        syncQueueTelemetry()
         appendLog(LogCategory.BOOST, "Wind Shrine donation queued ($item) for Cloud Winds!")
     }
 
@@ -685,6 +942,7 @@ object MacroEngine {
                 pendingWorldObjectives.addLast("sticker_stack" to false)
             }
         }
+        syncQueueTelemetry()
         appendLog(LogCategory.BOOST, "Sticker Stacker refresh run queued!")
     }
 
@@ -696,6 +954,7 @@ object MacroEngine {
                 pendingWorldObjectives.addLast("blender" to false)
             }
         }
+        syncQueueTelemetry()
         appendLog(LogCategory.GEAR, "Auto-Blender craft run queued ($recipe)!")
     }
 
@@ -706,7 +965,19 @@ object MacroEngine {
                 pendingWorldObjectives.addLast("ant_challenge" to false)
             }
         }
+        syncQueueTelemetry()
         appendLog(LogCategory.FARM, "Ant Challenge pass run queued!")
+    }
+
+    fun triggerRoboChallengeNow() {
+        _worldState.update { it.copy(roboBearCooldownRemainingSec = 7200L) }
+        synchronized(pendingWorldObjectives) {
+            if (pendingWorldObjectives.none { it.first == "robo_challenge" }) {
+                pendingWorldObjectives.addLast("robo_challenge" to false)
+            }
+        }
+        syncQueueTelemetry()
+        appendLog(LogCategory.FARM, "Robo Bear Challenge (${_worldState.value.roboBearMaxRounds} waves) queued!")
     }
 
     fun triggerViciousNightHuntNow() {
@@ -715,9 +986,52 @@ object MacroEngine {
                 pendingWorldObjectives.addLast("vicious_night_hunt" to true)
             }
         }
+        syncQueueTelemetry()
         _state.update { it.copy(nightHuntActive = true) }
         appendLog(LogCategory.FARM, "Vicious Bee Night Hunt sweep queued across spike spawn fields!")
         AudioAlertHelper.playChime(currentAfkPrefs.audioAlertsEnabled, AlertToneType.RARE_SPAWN)
+    }
+
+    fun triggerWindyChaseNow() {
+        synchronized(pendingWorldObjectives) {
+            if (pendingWorldObjectives.none { it.first == "windy_bee" }) {
+                pendingWorldObjectives.addLast("windy_bee" to false)
+            }
+        }
+        syncQueueTelemetry()
+        appendLog(LogCategory.VISION, "Wild Windy Bee cloud chase queued!")
+    }
+
+    fun triggerStickBugNow() {
+        _worldState.update { it.copy(stickBugCooldownRemainingSec = 5400L) }
+        synchronized(pendingWorldObjectives) {
+            if (pendingWorldObjectives.none { it.first == "stick_bug" }) {
+                pendingWorldObjectives.addLast("stick_bug" to true)
+            }
+        }
+        syncQueueTelemetry()
+        appendLog(LogCategory.FARM, "Stick Bug Totem sweep queued across challenge fields!")
+    }
+
+    fun triggerFireflyNightSweepNow() {
+        synchronized(pendingWorldObjectives) {
+            if (pendingWorldObjectives.none { it.first == "fireflies" }) {
+                pendingWorldObjectives.addLast("fireflies" to false)
+            }
+        }
+        syncQueueTelemetry()
+        appendLog(LogCategory.FARM, "Firefly Night Collector queued for Moon Charms & Glitter sparkles!")
+    }
+
+    fun triggerNectarCondenserNow() {
+        _worldState.update { it.copy(nectarCondenserCooldownRemainingSec = 3600L) }
+        synchronized(pendingWorldObjectives) {
+            if (pendingWorldObjectives.none { it.first == "nectar_condenser" }) {
+                pendingWorldObjectives.addLast("nectar_condenser" to false)
+            }
+        }
+        syncQueueTelemetry()
+        appendLog(LogCategory.FARM, "Auto-Nectar Condenser vial bottling run queued!")
     }
 
     fun toggleBeesmasTimer(id: String, enabled: Boolean) {
@@ -749,6 +1063,7 @@ object MacroEngine {
                 pendingWorldObjectives.addLast(id to false)
             }
         }
+        syncQueueTelemetry()
         if (timerName.isNotEmpty()) {
             appendLog(LogCategory.QUEST, "Queued Beesmas claim run -> $timerName.")
         }
@@ -852,6 +1167,10 @@ object MacroEngine {
         lastHourlyReportElapsed = 0L
         goalAlertSentForRun = false
         lastOcrHoneyTotal = null
+        lastProgressSnapshotMs = System.currentTimeMillis()
+        lastBagSnapshot = -1
+        lastAntiIdleJumpSec = 0L
+        lastStuckResetMs = 0L
 
         val steps = buildExecutionSteps(profile, script)
         val vision = ScreenVisionEngine.visionState.value
@@ -860,13 +1179,15 @@ object MacroEngine {
         val rotList = parseRotationFields(profile)
         rotationFieldIndex = 0
         rotationFieldOverride = if (profile.fieldRotationEnabled && rotList.isNotEmpty()) rotList.first() else null
+        val fallbackField = MacroCatalog.fields.firstOrNull { !isFieldBlacklisted(it) } ?: profile.targetField
         val startField = when {
             snailMode -> "Stump Field"
             rotationFieldOverride != null -> rotationFieldOverride!!
+            isFieldBlacklisted(profile.targetField) -> fallbackField
             else -> profile.targetField
         }
         val initRotationSec = if (!snailMode && profile.fieldRotationEnabled && rotList.size > 1) {
-            profile.rotationMinutesPerField.coerceIn(3L, 120L) * 60L
+            rotationDurationSecondsFor(profile, startField)
         } else {
             0L
         }
@@ -896,6 +1217,7 @@ object MacroEngine {
                 tokensHistory = listOf(0L, 0L, 0L, 0L, 0L, 0L)
             )
         }
+        syncQueueTelemetry()
 
         appendLog(
             LogCategory.FARM,
@@ -923,6 +1245,14 @@ object MacroEngine {
         HoneyMacroWidgetProvider.refreshAll(context)
         launchTicker(context)
         launchLoop(context, steps)
+    }
+
+    fun toggleStartOrPause(context: Context) {
+        if (_state.value.status == MacroStatus.IDLE) {
+            start(context, activeProfile, activeScript, onSessionFinishedCallback)
+        } else {
+            togglePauseResume(context)
+        }
     }
 
     fun pause(context: Context) {
@@ -981,8 +1311,10 @@ object MacroEngine {
         val snapshot = _state.value
         runnerJob?.cancel()
         elapsedTickerJob?.cancel()
+        hiveUtilityJob?.cancel()
         runnerJob = null
         elapsedTickerJob = null
+        hiveUtilityJob = null
 
         if (saveSession && snapshot.elapsedSeconds >= 3L) {
             onSessionFinishedCallback?.invoke(
@@ -1203,16 +1535,24 @@ object MacroEngine {
                     simulateDisconnectAndRecover(context)
                 }
 
-                // Vicious Bee Night Sky Auto-Hunt
-                if (_worldState.value.viciousNightHuntEnabled &&
-                    vision.projectionActive &&
+                // Vicious Bee Night Sky Auto-Hunt + Firefly Night Collect
+                if (vision.projectionActive &&
                     vision.nightDetected &&
                     current.status == MacroStatus.RUNNING &&
                     System.currentTimeMillis() - lastNightHuntTriggerMs > 240_000L
                 ) {
-                    lastNightHuntTriggerMs = System.currentTimeMillis()
-                    appendLog(LogCategory.VISION, "Night Sky detected! Triggering Vicious Bee sweep.")
-                    triggerViciousNightHuntNow()
+                    val worldCfg = _worldState.value
+                    if (worldCfg.viciousNightHuntEnabled || worldCfg.fireflyNightCollectEnabled) {
+                        lastNightHuntTriggerMs = System.currentTimeMillis()
+                        if (worldCfg.viciousNightHuntEnabled) {
+                            appendLog(LogCategory.VISION, "Night Sky detected! Triggering Vicious Bee sweep.")
+                            triggerViciousNightHuntNow()
+                        }
+                        if (worldCfg.fireflyNightCollectEnabled) {
+                            appendLog(LogCategory.VISION, "Night Sky detected! Queuing Firefly sparkle collect.")
+                            triggerFireflyNightSweepNow()
+                        }
+                    }
                 }
 
                 // Balloon Blessing Decay Guard (>42m since last deflate)
@@ -1227,7 +1567,30 @@ object MacroEngine {
                             pendingWorldObjectives.addLast("balloon_decay_convert" to false)
                         }
                     }
+                    syncQueueTelemetry()
                     appendLog(LogCategory.BOOST, "Balloon Decay Guard (>42m): Queuing Hive Balloon Deflate to save Blessing stack!")
+                }
+
+                // Mondo Chick Hourly Top-of-Hour (:00) Auto-Drop
+                if (_worldState.value.mondoHourlyAutoDropEnabled && current.status == MacroStatus.RUNNING) {
+                    val calMondo = Calendar.getInstance()
+                    val hrMondo = calMondo.get(Calendar.HOUR_OF_DAY)
+                    val minMondo = calMondo.get(Calendar.MINUTE)
+                    if (minMondo in 0..1 && lastMondoHourlyTriggerHour != hrMondo) {
+                        lastMondoHourlyTriggerHour = hrMondo
+                        var queuedMondo = false
+                        synchronized(pendingWorldObjectives) {
+                            if (pendingWorldObjectives.none { it.first == "mondo" }) {
+                                pendingWorldObjectives.addLast("mondo" to true)
+                                queuedMondo = true
+                            }
+                        }
+                        if (queuedMondo) {
+                            syncQueueTelemetry()
+                            appendLog(LogCategory.FARM, "Mondo Chick Hourly (:00) -> Queued Mountain Top drop!")
+                            AudioAlertHelper.playChime(currentAfkPrefs.audioAlertsEnabled, AlertToneType.RARE_SPAWN)
+                        }
+                    }
                 }
 
                 if (current.status == MacroStatus.RUNNING ||
@@ -1268,7 +1631,7 @@ object MacroEngine {
                         )
                     }
 
-                    // Multi-Field Rotation Timer
+                    // Multi-Field Rotation Timer (supports Per-Field Overrides)
                     val rotList = parseRotationFields(activeProfile)
                     var nextRotSec = current.rotationRemainingSeconds
                     if (!_worldState.value.stumpSnailParkMode &&
@@ -1281,7 +1644,7 @@ object MacroEngine {
                             rotationFieldIndex = (rotationFieldIndex + 1) % rotList.size
                             val nextField = rotList[rotationFieldIndex]
                             rotationFieldOverride = nextField
-                            nextRotSec = activeProfile.rotationMinutesPerField.coerceIn(3L, 120L) * 60L
+                            nextRotSec = rotationDurationSecondsFor(activeProfile, nextField)
                             _state.update { it.copy(activeField = nextField) }
                             appendLog(LogCategory.FARM, "Field Rotation -> switching to $nextField.")
                             AudioAlertHelper.playChime(currentAfkPrefs.audioAlertsEnabled, AlertToneType.FIELD_ROTATE)
@@ -1320,6 +1683,66 @@ object MacroEngine {
                         }
                     }
 
+                    // Zero-Pollen Stuck Watchdog
+                    val worldCfg = _worldState.value
+                    val computedStuckSec = if (current.status == MacroStatus.RUNNING &&
+                        !worldCfg.stumpSnailParkMode &&
+                        worldCfg.stuckWatchdogEnabled
+                    ) {
+                        ((System.currentTimeMillis() - lastProgressSnapshotMs) / 1000L).toInt().coerceAtLeast(0)
+                    } else {
+                        lastProgressSnapshotMs = System.currentTimeMillis()
+                        0
+                    }
+
+                    if (worldCfg.stuckWatchdogEnabled &&
+                        !worldCfg.stumpSnailParkMode &&
+                        current.status == MacroStatus.RUNNING &&
+                        vision.projectionActive &&
+                        computedStuckSec >= worldCfg.stuckTimeoutSeconds.coerceIn(30, 180) &&
+                        System.currentTimeMillis() - lastStuckResetMs > 45_000L
+                    ) {
+                        lastStuckResetMs = System.currentTimeMillis()
+                        lastProgressSnapshotMs = System.currentTimeMillis()
+                        appendLog(
+                            LogCategory.DRIFT,
+                            "Stuck Watchdog: No pollen/honey progress for ${computedStuckSec}s — forcing hive reset & re-path!"
+                        )
+                        scope.launch {
+                            HoneyMacroAccessibilityService.instance?.dispatchResetCharacterAndWait()
+                            delay(550L)
+                            walkHiveToFieldAndPlaceSprinkler(current.activeField)
+                        }
+                    }
+
+                    // Anti-Idle Micro-Jump (~every 90s)
+                    if (currentAfkPrefs.antiIdleJumpEnabled &&
+                        current.status == MacroStatus.RUNNING &&
+                        newElapsed - lastAntiIdleJumpSec >= 90L
+                    ) {
+                        lastAntiIdleJumpSec = newElapsed
+                        HoneyMacroAccessibilityService.instance?.dispatchJumpTap()
+                    }
+
+                    // Day/Night Profile Auto-Switch
+                    if (currentAfkPrefs.dayNightProfileSwitchEnabled &&
+                        currentAfkPrefs.overnightProfileName.isNotBlank() &&
+                        newElapsed % 15L == 0L
+                    ) {
+                        val hourNow = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+                        if (hourNow == currentAfkPrefs.scheduleStartHour &&
+                            lastNightProfileSwitchHour != hourNow &&
+                            !activeProfile.name.equals(currentAfkPrefs.overnightProfileName, ignoreCase = true)
+                        ) {
+                            lastNightProfileSwitchHour = hourNow
+                            appendLog(
+                                LogCategory.FARM,
+                                "Day/Night Switcher (${String.format(Locale.US, "%02d:00", hourNow)}): switching to '${currentAfkPrefs.overnightProfileName}'."
+                            )
+                            onOverlaySwitchProfileName?.invoke(currentAfkPrefs.overnightProfileName)
+                        }
+                    }
+
                     val sampleTick = newElapsed % 2L == 0L
                     val updatedSparkline = if (sampleTick) (current.sparklineRates + hph).takeLast(24) else current.sparklineRates
                     val updatedHoneyHist = if (sampleTick) (current.honeyEarnedHistory + current.honeyEarned).takeLast(24) else current.honeyEarnedHistory
@@ -1340,11 +1763,12 @@ object MacroEngine {
                             boostRotationActive = stillBoostActive,
                             boostRemainingSeconds = nextBoostSec,
                             rotationRemainingSeconds = nextRotSec,
-                            stumpSnailActive = _worldState.value.stumpSnailParkMode,
+                            stumpSnailActive = worldCfg.stumpSnailParkMode,
                             estimatedTimeToGoalSec = etaSec,
                             remainingSessionLimitSec = remainingLimit,
                             accessibilityConnected = HoneyMacroAccessibilityService.isConnected(),
                             visionProjectionActive = vision.projectionActive,
+                            stuckSeconds = computedStuckSec,
                             watchdogPingMs = Random.nextLong(24L, 68L)
                         )
                     }
@@ -1390,7 +1814,7 @@ object MacroEngine {
         val autoClaimLogs = mutableListOf<String>()
         val bossLogs = mutableListOf<String>()
         val itemLogs = mutableListOf<String>()
-        val firedSlots = mutableListOf<Int>()
+        val firedItems = mutableListOf<Pair<Int, String>>()
         var fireMegaBoost = false
 
         var rebalanceNectarAfterTick = false
@@ -1470,12 +1894,21 @@ object MacroEngine {
                     rule.triggerMode == HotbarTriggerMode.ON_TIMER &&
                     rule.remainingSeconds <= 1L
                 ) {
-                    val isExpensiveBoost = rule.slot in setOf(4, 5, 7)
-                    if (world.smartBuffSyncEnabled && isExpensiveBoost && !ocrBoostLive) {
+                    val isCostlyBuff = rule.itemName.contains("Glitter", ignoreCase = true) ||
+                        rule.itemName.contains("Drink", ignoreCase = true) ||
+                        rule.itemName.contains("Dice", ignoreCase = true) ||
+                        rule.itemName.contains("Extract", ignoreCase = true) ||
+                        rule.itemName.contains("Oil", ignoreCase = true) ||
+                        rule.itemName.contains("Enzyme", ignoreCase = true) ||
+                        rule.itemName.contains("Smoothie", ignoreCase = true) ||
+                        rule.itemName.contains("Marshmallow", ignoreCase = true) ||
+                        rule.itemName.contains("Glue", ignoreCase = true) ||
+                        rule.slot in setOf(4, 5, 7)
+                    if (world.smartBuffSyncEnabled && isCostlyBuff && !ocrBoostLive) {
                         // Hold costly buff items until a Field Boost / Cloud Winds / Mega Boost is active
                         rule.copy(remainingSeconds = 12L)
                     } else {
-                        firedSlots += rule.slot
+                        firedItems += rule.slot to rule.itemName
                         itemLogs += "Auto-Item Slot #${rule.slot} (${rule.itemName}) activated!"
                         rule.copy(remainingSeconds = rule.intervalSeconds.toLong())
                     }
@@ -1570,6 +2003,52 @@ object MacroEngine {
                 }
             }
 
+            val nextStickBugSec = if (world.stickBugCooldownRemainingSec > 1L) {
+                world.stickBugCooldownRemainingSec - 1L
+            } else if (world.stickBugAutoRunEnabled && world.stickBugCooldownRemainingSec == 1L && isFarmingRunning) {
+                autoClaimLogs += "Stick Bug Challenge cooldown ready — queuing totem sweep!"
+                synchronized(pendingWorldObjectives) {
+                    if (pendingWorldObjectives.none { it.first == "stick_bug" }) {
+                        pendingWorldObjectives.addLast("stick_bug" to true)
+                    }
+                }
+                5400L
+            } else {
+                0L
+            }
+
+            val anyNectarFull = world.nectarLevels.any { it.percent >= 96 }
+            val nextCondenserSec = if (world.nectarCondenserCooldownRemainingSec > 1L) {
+                world.nectarCondenserCooldownRemainingSec - 1L
+            } else if (world.autoNectarCondenserEnabled &&
+                isFarmingRunning &&
+                (world.nectarCondenserCooldownRemainingSec == 1L || anyNectarFull)
+            ) {
+                autoHarvestLogs += "Nectar Condenser ready (vial near 100%) — queuing bottling run!"
+                synchronized(pendingWorldObjectives) {
+                    if (pendingWorldObjectives.none { it.first == "nectar_condenser" }) {
+                        pendingWorldObjectives.addLast("nectar_condenser" to false)
+                    }
+                }
+                3600L
+            } else {
+                0L
+            }
+
+            val nextRoboSec = if (world.roboBearCooldownRemainingSec > 1L) {
+                world.roboBearCooldownRemainingSec - 1L
+            } else if (world.roboBearAutoEnabled && world.roboBearCooldownRemainingSec == 1L && isFarmingRunning) {
+                autoClaimLogs += "Robo Bear Challenge cooldown ready — queued ${world.roboBearMaxRounds}-wave auto-run!"
+                synchronized(pendingWorldObjectives) {
+                    if (pendingWorldObjectives.none { it.first == "robo_challenge" }) {
+                        pendingWorldObjectives.addLast("robo_challenge" to false)
+                    }
+                }
+                7200L
+            } else {
+                0L
+            }
+
             if (world.megaBoostEnabled && isFarmingRunning && !_state.value.boostRotationActive) {
                 fireMegaBoost = true
             }
@@ -1585,9 +2064,13 @@ object MacroEngine {
                 windShrineCooldownRemainingSec = nextWindShrineSec,
                 stickerStackCooldownRemainingSec = nextStickerStackSec,
                 blenderCooldownRemainingSec = nextBlenderSec,
-                antChallengeCooldownRemainingSec = nextAntSec
+                antChallengeCooldownRemainingSec = nextAntSec,
+                stickBugCooldownRemainingSec = nextStickBugSec,
+                nectarCondenserCooldownRemainingSec = nextCondenserSec,
+                roboBearCooldownRemainingSec = nextRoboSec
             )
         }
+        syncQueueTelemetry()
 
         if (rebalanceNectarAfterTick) {
             rebalancePlantersForLowestNectar(quiet = true)
@@ -1595,8 +2078,8 @@ object MacroEngine {
         if (fireMegaBoost) {
             triggerMegaBoostRotation()
         }
-        firedSlots.forEach { slot ->
-            HoneyMacroAccessibilityService.instance?.dispatchHotbarSlot(slot)
+        firedItems.forEach { (slot, itemName) ->
+            dispatchHotbarWithEffects(slot, itemName)
         }
         autoHarvestLogs.forEach { appendLog(LogCategory.FARM, it) }
         autoClaimLogs.forEach { appendLog(LogCategory.QUEST, it) }
@@ -1610,10 +2093,12 @@ object MacroEngine {
 
     private fun launchLoop(context: Context, steps: List<ParsedMacroStep>) {
         runnerJob = scope.launch {
+            val fallbackAllowed = MacroCatalog.fields.firstOrNull { !isFieldBlacklisted(it) } ?: activeProfile.targetField
             var currentTargetField = when {
                 _worldState.value.stumpSnailParkMode -> "Stump Field"
-                activeQuestFieldOverride != null -> activeQuestFieldOverride!!
-                rotationFieldOverride != null -> rotationFieldOverride!!
+                activeQuestFieldOverride != null && !isFieldBlacklisted(activeQuestFieldOverride!!) -> activeQuestFieldOverride!!
+                rotationFieldOverride != null && !isFieldBlacklisted(rotationFieldOverride!!) -> rotationFieldOverride!!
+                isFieldBlacklisted(activeProfile.targetField) -> fallbackAllowed
                 else -> activeProfile.targetField
             }
             if (_worldState.value.autoPathingEnabled) {
@@ -1633,15 +2118,17 @@ object MacroEngine {
                 val world = _worldState.value
                 val snailPark = world.stumpSnailParkMode
                 val activePuffOverride = if (world.puffshroomChainEnabled && System.currentTimeMillis() < puffChainExpiresAtMs) {
-                    activePuffChainField
+                    activePuffChainField?.takeIf { !isFieldBlacklisted(it, world) }
                 } else {
                     null
                 }
+                val fallbackLoopField = MacroCatalog.fields.firstOrNull { !isFieldBlacklisted(it, world) } ?: activeProfile.targetField
                 val desiredField = when {
                     snailPark -> "Stump Field"
                     activePuffOverride != null -> activePuffOverride
-                    activeQuestFieldOverride != null -> activeQuestFieldOverride!!
-                    rotationFieldOverride != null -> rotationFieldOverride!!
+                    activeQuestFieldOverride != null && !isFieldBlacklisted(activeQuestFieldOverride!!, world) -> activeQuestFieldOverride!!
+                    rotationFieldOverride != null && !isFieldBlacklisted(rotationFieldOverride!!, world) -> rotationFieldOverride!!
+                    isFieldBlacklisted(activeProfile.targetField, world) -> fallbackLoopField
                     else -> activeProfile.targetField
                 }
                 if (desiredField != currentTargetField && world.autoPathingEnabled) {
@@ -1659,14 +2146,44 @@ object MacroEngine {
 
                 // Check Micro-Converter and Honeysuckle hotbar rules before resetting to Hive
                 if (!snailPark && world.autoItemsEnabled && snap.bagFillPercent >= 85) {
-                    val convertRule = world.hotbarItems.firstOrNull {
-                        it.enabled && (it.triggerMode == HotbarTriggerMode.ON_BAG_THRESHOLD ||
-                            (it.itemName.contains("Honeysuckle", ignoreCase = true) && snap.bagFillPercent >= 85)) &&
-                            it.remainingSeconds <= 0L
+                    val boostActiveForMicro = snap.boostRotationActive ||
+                        (visionNow.projectionActive && visionNow.activeBoostDetected)
+                    val convertRule = world.hotbarItems.firstOrNull { rule ->
+                        val isMicro = rule.itemName.contains("Micro-Converter", ignoreCase = true)
+                        val isHoneysuckle = rule.itemName.contains("Honeysuckle", ignoreCase = true)
+                        val microAllowed = !isMicro ||
+                            !world.boostOnlyMicroConverterEnabled ||
+                            !visionNow.projectionActive ||
+                            boostActiveForMicro
+                        rule.enabled &&
+                            (rule.triggerMode == HotbarTriggerMode.ON_BAG_THRESHOLD || (isHoneysuckle && snap.bagFillPercent >= 85)) &&
+                            rule.remainingSeconds <= 0L &&
+                            microAllowed
                     }
                     if (convertRule != null) {
                         triggerHotbarItemNow(convertRule.slot)
                         delay(450L)
+                        continue
+                    }
+                }
+
+                // Instant Quest Turn-In Interrupt when OCR detects quest ready
+                if (!snailPark &&
+                    !holdingSprout &&
+                    world.autoPathingEnabled &&
+                    world.instantQuestTurnInEnabled &&
+                    activeProfile.autoQuestsEnabled &&
+                    visionNow.projectionActive &&
+                    visionNow.questCompleteDetected &&
+                    System.currentTimeMillis() - lastInstantQuestTurnInMs > 90_000L
+                ) {
+                    val givers = activeProfile.questGivers.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                    if (givers.isNotEmpty()) {
+                        lastInstantQuestTurnInMs = System.currentTimeMillis()
+                        val targetGiver = givers[(completedLoops % givers.size).toInt()]
+                        appendLog(LogCategory.QUEST, "Instant Quest OCR: Completion detected — turning in to $targetGiver!")
+                        runQuestGiverVisit(targetGiver)
+                        walkHiveToFieldAndPlaceSprinkler(currentTargetField)
                         continue
                     }
                 }
@@ -1686,10 +2203,13 @@ object MacroEngine {
                     val queuedObjective = synchronized(pendingWorldObjectives) {
                         if (pendingWorldObjectives.isNotEmpty()) pendingWorldObjectives.removeFirst() else null
                     }
-                    if (queuedObjective != null && world.autoPathingEnabled) {
-                        runWorldObjective(queuedObjective.first, queuedObjective.second)
-                        walkHiveToFieldAndPlaceSprinkler(currentTargetField)
-                        continue
+                    if (queuedObjective != null) {
+                        syncQueueTelemetry()
+                        if (world.autoPathingEnabled) {
+                            runWorldObjective(queuedObjective.first, queuedObjective.second)
+                            walkHiveToFieldAndPlaceSprinkler(currentTargetField)
+                            continue
+                        }
                     }
                 }
 
@@ -1758,7 +2278,7 @@ object MacroEngine {
                     }
                     "CLAIM_WORLD" -> {
                         val id = step.args["ID"] ?: "wealth"
-                        runWorldObjective(id, isBoss = false)
+                        executeObjectiveAndReturnToField(id, currentTargetField)
                     }
                     "CHECK_VISION" -> {
                         val detected = vision.detectedFieldFromOcr
@@ -1797,10 +2317,14 @@ object MacroEngine {
                         }
                     }
                     "WAIT" -> Unit
-                    "ANT_CHALLENGE" -> runWorldObjective("ant_challenge", isBoss = false)
-                    "WIND_SHRINE" -> runWorldObjective("wind_shrine", isBoss = false)
-                    "STICKER_STACK" -> runWorldObjective("sticker_stack", isBoss = false)
-                    "BLEND" -> runWorldObjective("blender", isBoss = false)
+                    "ANT_CHALLENGE" -> executeObjectiveAndReturnToField("ant_challenge", currentTargetField)
+                    "WIND_SHRINE" -> executeObjectiveAndReturnToField("wind_shrine", currentTargetField)
+                    "STICKER_STACK" -> executeObjectiveAndReturnToField("sticker_stack", currentTargetField)
+                    "BLEND" -> executeObjectiveAndReturnToField("blender", currentTargetField)
+                    "ROBO_CHALLENGE" -> {
+                        val roundsArg = step.args["ROUNDS"]?.toIntOrNull()
+                        executeObjectiveAndReturnToField("robo_challenge", currentTargetField, overrideRounds = roundsArg)
+                    }
                     "HIVE_UPGRADE" -> {
                         if (!snailPark && !holdingSprout) {
                             val visionLive = ScreenVisionEngine.visionState.value.projectionActive
@@ -1821,14 +2345,17 @@ object MacroEngine {
                         }
                     }
                     else -> {
+                        val fieldOverrides = MacroCatalog.parsePerFieldOverrides(activeProfile.perFieldOverrides)
                         val patternArg = step.args["VALUE"]?.takeIf {
                             step.command == "PATTERN" && it.isNotBlank()
-                        } ?: activeProfile.gatherPattern
+                        } ?: fieldOverrides[currentTargetField]?.pattern ?: activeProfile.gatherPattern
                         HoneyMacroAccessibilityService.instance?.let { service ->
                             if (snailPark) {
                                 service.dispatchSnailMicroNudge(stepIdx)
                             } else if (holdingSprout) {
                                 service.dispatchSproutOrbitalStep(stepIdx, speedScale)
+                            } else if (currentTargetField.equals("Coconut Field", ignoreCase = true) || vision.activeBoostLabel.contains("Coconut", ignoreCase = true)) {
+                                service.dispatchCoconutCatchStep(stepIdx, speedScale)
                             } else {
                                 val sprinklerPos = if (world.sprinklerAnchorLockEnabled && vision.projectionActive) {
                                     vision.sprinklerAnchorNormalized
@@ -1920,10 +2447,141 @@ object MacroEngine {
         _state.update { it.copy(cameraAlignmentsDone = it.cameraAlignmentsDone + 1L) }
     }
 
-    private suspend fun runWorldObjective(objectiveId: String, isBoss: Boolean) {
+    private suspend fun executeObjectiveAndReturnToField(
+        objectiveId: String,
+        targetField: String,
+        overrideRounds: Int? = null
+    ) {
+        runWorldObjective(objectiveId, isBoss = false, overrideRounds = overrideRounds)
+        val st = _state.value.status
+        if (st == MacroStatus.IDLE || st == MacroStatus.PAUSED) return
+        if (_worldState.value.autoPathingEnabled) {
+            walkHiveToFieldAndPlaceSprinkler(targetField)
+        } else if (st == MacroStatus.WALKING_TO_FIELD) {
+            _state.update {
+                it.copy(
+                    status = MacroStatus.RUNNING,
+                    currentActionLabel = "Returned to $targetField — farming active"
+                )
+            }
+        }
+    }
+
+    private suspend fun runWorldObjective(objectiveId: String, isBoss: Boolean, overrideRounds: Int? = null) {
         if (objectiveId == "balloon_decay_convert") {
             appContextRef?.let { ctx ->
                 runConvertCycle(ctx)
+            }
+            return
+        }
+        if (objectiveId == "windy_bee") {
+            _state.update {
+                it.copy(
+                    status = MacroStatus.WALKING_TO_FIELD,
+                    currentActionLabel = "Windy Chase -> Tracking Wild Windy Bee clouds..."
+                )
+            }
+            val speedScale = 1.0f / currentAfkPrefs.walkSpeedMultiplier.coerceIn(0.75f, 1.40f)
+            val fields = BssPathEngine.windyFieldOrder.filter { !isFieldBlacklisted(it) }
+            for (field in fields) {
+                if (_state.value.status == MacroStatus.PAUSED || _state.value.status == MacroStatus.IDLE) break
+                HoneyMacroAccessibilityService.instance?.dispatchResetCharacterAndWait()
+                delay(500L)
+                val preferred = BssPathEngine.hiveToFieldPreferredPath(field, _worldState.value.autoCannonShortcutsEnabled)
+                val route = BssPathEngine.resolveRoute(field, preferred, currentAfkPrefs.hiveSlot)
+                for (leg in route) {
+                    val scaledMs = (leg.durationMs * speedScale).roundToLong().coerceIn(250L, 2600L)
+                    HoneyMacroAccessibilityService.instance?.let { service ->
+                        service.holdJoystickWalk(leg.angleDeg, scaledMs, activeProfile.bezierCurvePaths)
+                        if (leg.gliderDoubleTap) {
+                            delay(190L)
+                            service.dispatchDoubleJumpGlider()
+                        } else if (leg.jump) {
+                            delay(180L)
+                            service.dispatchJumpTap()
+                        }
+                    }
+                    delay(scaledMs + 60L)
+                }
+                for (kite in BssPathEngine.bossCombatSteps().take(2)) {
+                    HoneyMacroAccessibilityService.instance?.holdJoystickWalk(kite.angleDeg, kite.durationMs, true, includeDigTap = true)
+                    delay(kite.durationMs + 50L)
+                }
+                appendLog(LogCategory.VISION, "Windy Bee Chase swept $field.")
+            }
+            return
+        }
+        if (objectiveId == "stick_bug") {
+            _state.update {
+                it.copy(
+                    status = MacroStatus.WALKING_TO_FIELD,
+                    currentActionLabel = "Stick Bug -> Clearing totems across fields..."
+                )
+            }
+            val speedScale = 1.0f / currentAfkPrefs.walkSpeedMultiplier.coerceIn(0.75f, 1.40f)
+            val fields = BssPathEngine.stickBugTotemOrder.filter { !isFieldBlacklisted(it) }
+            for (field in fields) {
+                if (_state.value.status == MacroStatus.PAUSED || _state.value.status == MacroStatus.IDLE) break
+                HoneyMacroAccessibilityService.instance?.dispatchResetCharacterAndWait()
+                delay(500L)
+                val preferred = BssPathEngine.hiveToFieldPreferredPath(field, _worldState.value.autoCannonShortcutsEnabled)
+                val route = BssPathEngine.resolveRoute(field, preferred, currentAfkPrefs.hiveSlot)
+                for (leg in route) {
+                    val scaledMs = (leg.durationMs * speedScale).roundToLong().coerceIn(250L, 2600L)
+                    HoneyMacroAccessibilityService.instance?.let { service ->
+                        service.holdJoystickWalk(leg.angleDeg, scaledMs, activeProfile.bezierCurvePaths)
+                        if (leg.gliderDoubleTap) {
+                            delay(190L)
+                            service.dispatchDoubleJumpGlider()
+                        } else if (leg.jump) {
+                            delay(180L)
+                            service.dispatchJumpTap()
+                        }
+                    }
+                    delay(scaledMs + 60L)
+                }
+                for (kite in BssPathEngine.bossCombatSteps().take(2)) {
+                    HoneyMacroAccessibilityService.instance?.holdJoystickWalk(kite.angleDeg, kite.durationMs, true, includeDigTap = true)
+                    delay(kite.durationMs + 50L)
+                }
+                appendLog(LogCategory.FARM, "Stick Bug Totem Sweep cleared $field.")
+            }
+            return
+        }
+        if (objectiveId == "fireflies") {
+            _state.update {
+                it.copy(
+                    status = MacroStatus.WALKING_TO_FIELD,
+                    currentActionLabel = "Fireflies -> Gathering Moon Charms & Glitter sparkles..."
+                )
+            }
+            val speedScale = 1.0f / currentAfkPrefs.walkSpeedMultiplier.coerceIn(0.75f, 1.40f)
+            val fields = BssPathEngine.fireflyNightFieldOrder.filter { !isFieldBlacklisted(it) }
+            for (field in fields) {
+                if (_state.value.status == MacroStatus.PAUSED || _state.value.status == MacroStatus.IDLE) break
+                HoneyMacroAccessibilityService.instance?.dispatchResetCharacterAndWait()
+                delay(500L)
+                val preferred = BssPathEngine.hiveToFieldPreferredPath(field, _worldState.value.autoCannonShortcutsEnabled)
+                val route = BssPathEngine.resolveRoute(field, preferred, currentAfkPrefs.hiveSlot)
+                for (leg in route) {
+                    val scaledMs = (leg.durationMs * speedScale).roundToLong().coerceIn(250L, 2600L)
+                    HoneyMacroAccessibilityService.instance?.let { service ->
+                        service.holdJoystickWalk(leg.angleDeg, scaledMs, activeProfile.bezierCurvePaths)
+                        if (leg.gliderDoubleTap) {
+                            delay(190L)
+                            service.dispatchDoubleJumpGlider()
+                        } else if (leg.jump) {
+                            delay(180L)
+                            service.dispatchJumpTap()
+                        }
+                    }
+                    delay(scaledMs + 60L)
+                }
+                for (sweep in BssPathEngine.sproutOrbitalSweepSteps().take(2)) {
+                    HoneyMacroAccessibilityService.instance?.holdJoystickWalk(sweep.angleDeg, sweep.durationMs, true, includeDigTap = true)
+                    delay(sweep.durationMs + 50L)
+                }
+                appendLog(LogCategory.FARM, "Firefly Night Collector swept $field.")
             }
             return
         }
@@ -1942,16 +2600,20 @@ object MacroEngine {
                 triggerHotbarItemNow(stingerRule.slot)
             }
             val speedScale = 1.0f / currentAfkPrefs.walkSpeedMultiplier.coerceIn(0.75f, 1.40f)
-            for (field in BssPathEngine.viciousFieldOrder) {
+            for (field in BssPathEngine.viciousFieldOrder.filter { !isFieldBlacklisted(it) }) {
                 if (_state.value.status == MacroStatus.PAUSED || _state.value.status == MacroStatus.IDLE) break
                 HoneyMacroAccessibilityService.instance?.dispatchResetCharacterAndWait()
                 delay(500L)
-                val route = BssPathEngine.resolveRoute(field, BssPathEngine.hiveToFieldPath(field), currentAfkPrefs.hiveSlot)
+                val preferred = BssPathEngine.hiveToFieldPreferredPath(field, _worldState.value.autoCannonShortcutsEnabled)
+                val route = BssPathEngine.resolveRoute(field, preferred, currentAfkPrefs.hiveSlot)
                 for (leg in route) {
                     val scaledMs = (leg.durationMs * speedScale).roundToLong().coerceIn(250L, 2600L)
                     HoneyMacroAccessibilityService.instance?.let { service ->
                         service.holdJoystickWalk(leg.angleDeg, scaledMs, activeProfile.bezierCurvePaths)
-                        if (leg.jump) {
+                        if (leg.gliderDoubleTap) {
+                            delay(190L)
+                            service.dispatchDoubleJumpGlider()
+                        } else if (leg.jump) {
                             delay(180L)
                             service.dispatchJumpTap()
                         }
@@ -2029,12 +2691,64 @@ object MacroEngine {
                 }
             }
             appendLog(LogCategory.FARM, "Completed Ant Challenge arena strafe & amulet check!")
+        } else if (objectiveId == "robo_challenge") {
+            val maxRounds = (overrideRounds ?: _worldState.value.roboBearMaxRounds).coerceIn(3, 25)
+            HoneyMacroAccessibilityService.instance?.dispatchQuestDialogAdvance(4)
+            delay(800L)
+            val waves = BssPathEngine.roboBearCombatSteps()
+            for (round in 1..maxRounds) {
+                if (_state.value.status == MacroStatus.PAUSED || _state.value.status == MacroStatus.IDLE) return
+                _state.update {
+                    it.copy(currentActionLabel = "Robo Challenge: Wave $round/$maxRounds combat + card pick")
+                }
+                for (step in waves) {
+                    if (_state.value.status == MacroStatus.PAUSED || _state.value.status == MacroStatus.IDLE) return
+                    HoneyMacroAccessibilityService.instance?.holdJoystickWalk(
+                        angleDeg = step.angleDeg,
+                        durationMs = step.durationMs,
+                        useBezier = true,
+                        includeDigTap = true,
+                        includeJump = step.jump
+                    )
+                    delay(step.durationMs + 40L)
+                }
+                val visionCard = ScreenVisionEngine.visionState.value.roboUpgradeRecommendation
+                if (visionCard.isNotBlank()) {
+                    appendLog(LogCategory.QUEST, "RBC Wave $round/$maxRounds -> $visionCard")
+                }
+                HoneyMacroAccessibilityService.instance?.dispatchConfirmCenterTap()
+                delay(420L)
+            }
+            appendLog(LogCategory.FARM, "Completed Robo Bear Challenge ($maxRounds rounds)!")
         } else if (objectiveId == "memory_match") {
             HoneyMacroAccessibilityService.instance?.dispatchDigTap()
             delay(550L)
             HoneyMacroAccessibilityService.instance?.dispatchMemoryMatchGridSweep()
             delay(3800L)
             appendLog(LogCategory.QUEST, "Completed Memory Match tile sweep & looted rewards!")
+        } else if (objectiveId == "nectar_condenser") {
+            HoneyMacroAccessibilityService.instance?.dispatchConvertAtHive()
+            delay(480L)
+            HoneyMacroAccessibilityService.instance?.dispatchDigTap()
+            delay(450L)
+            var bottledType = "Active"
+            _worldState.update { world ->
+                val highest = world.nectarLevels.maxByOrNull { it.percent }
+                val updatedNectars = if (highest != null && highest.percent >= 50) {
+                    bottledType = highest.nectarType
+                    world.nectarLevels.map { item ->
+                        if (item.nectarType == highest.nectarType) {
+                            item.copy(percent = (item.percent - 25).coerceAtLeast(0))
+                        } else {
+                            item
+                        }
+                    }
+                } else {
+                    world.nectarLevels
+                }
+                world.copy(nectarLevels = updatedNectars)
+            }
+            appendLog(LogCategory.FARM, "Nectar Condenser bottled $bottledType Nectar Vial!")
         } else if (isPlanterVisit) {
             HoneyMacroAccessibilityService.instance?.dispatchConvertAtHive()
             delay(450L)
@@ -2082,7 +2796,10 @@ object MacroEngine {
             val scaledMs = (leg.durationMs * speedScale).roundToLong().coerceIn(250L, 2800L)
             HoneyMacroAccessibilityService.instance?.let { service ->
                 service.holdJoystickWalk(leg.angleDeg, scaledMs, activeProfile.bezierCurvePaths)
-                if (leg.jump) {
+                if (leg.gliderDoubleTap) {
+                    delay(190L)
+                    service.dispatchDoubleJumpGlider()
+                } else if (leg.jump) {
                     delay(220L)
                     service.dispatchJumpTap()
                 }
@@ -2092,7 +2809,12 @@ object MacroEngine {
         delay(300L)
         val visionNow = ScreenVisionEngine.visionState.value
         val prompt = if (visionNow.projectionActive) visionNow.promptActionDetected else ""
-        if (prompt == "TALK" || prompt == "CLAIM" || prompt == "DONATE") {
+        if (_worldState.value.autoQuestDialogTapper) {
+            HoneyMacroAccessibilityService.instance?.dispatchQuestDialogAdvance(5)
+            delay(1450L)
+            _state.update { it.copy(questsCompleted = it.questsCompleted + 1L) }
+            appendLog(LogCategory.QUEST, "Auto Quest Dialog Tapper advanced & turned in quest with $giver.")
+        } else if (prompt == "TALK" || prompt == "CLAIM" || prompt == "DONATE") {
             repeat(3) {
                 HoneyMacroAccessibilityService.instance?.dispatchConvertAtHive()
                 delay(420L)
@@ -2118,9 +2840,13 @@ object MacroEngine {
             dispatchCameraAlignSequence()
         }
         val speedScale = 1.0f / currentAfkPrefs.walkSpeedMultiplier.coerceIn(0.75f, 1.40f)
+        val preferredRoute = BssPathEngine.hiveToFieldPreferredPath(
+            fieldName = fieldName,
+            useCannonShortcuts = _worldState.value.autoCannonShortcutsEnabled
+        )
         val route = BssPathEngine.resolveRoute(
             fieldName,
-            BssPathEngine.hiveToFieldPath(fieldName),
+            preferredRoute,
             currentAfkPrefs.hiveSlot
         )
         for (leg in route) {
@@ -2129,7 +2855,10 @@ object MacroEngine {
             val scaledMs = (leg.durationMs * speedScale).roundToLong().coerceIn(250L, 2800L)
             HoneyMacroAccessibilityService.instance?.let { service ->
                 service.holdJoystickWalk(leg.angleDeg, scaledMs, activeProfile.bezierCurvePaths)
-                if (leg.jump) {
+                if (leg.gliderDoubleTap) {
+                    delay(190L)
+                    service.dispatchDoubleJumpGlider()
+                } else if (leg.jump) {
                     delay(220L)
                     service.dispatchJumpTap()
                 }
@@ -2159,7 +2888,8 @@ object MacroEngine {
             return false
         }
         val slot = currentAfkPrefs.feedTreatHotbarSlot.coerceIn(1, 7)
-        scope.launch {
+        hiveUtilityJob?.cancel()
+        hiveUtilityJob = scope.launch {
             appendLog(LogCategory.HIVE, "Auto-Feed Until Gifted started on Hotbar #$slot (cap $maxFeeds).")
             for (step in 1..maxFeeds) {
                 if (!ScreenVisionEngine.visionState.value.projectionActive) return@launch
@@ -2195,7 +2925,8 @@ object MacroEngine {
         val targets = MacroCatalog.targetMutationsForBuild(profile)
         val neonSlot = currentAfkPrefs.neonberryHotbarSlot.coerceIn(1, 7)
         val bitterSlot = currentAfkPrefs.bitterberryHotbarSlot.coerceIn(1, 7)
-        scope.launch {
+        hiveUtilityJob?.cancel()
+        hiveUtilityJob = scope.launch {
             appendLog(LogCategory.HIVE, "Mutation Roller armed: feeding Neonberry (#$neonSlot), rolling Bitterberry (#$bitterSlot) for $targets.")
             HoneyMacroAccessibilityService.instance?.let { service ->
                 service.dispatchHotbarSlot(neonSlot)
@@ -2233,7 +2964,8 @@ object MacroEngine {
             )
             return false
         }
-        scope.launch {
+        hiveUtilityJob?.cancel()
+        hiveUtilityJob = scope.launch {
             runSafeHiveJellyRoll(profile, allowWhenIdle = true)
         }
         return true
@@ -2616,7 +3348,7 @@ object MacroEngine {
             message = message
         )
         _state.update { current ->
-            current.copy(logs = (listOf(entry) + current.logs).take(60))
+            current.copy(logs = (listOf(entry) + current.logs).take(150))
         }
     }
 

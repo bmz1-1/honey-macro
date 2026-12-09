@@ -41,6 +41,7 @@ object MacroScriptParser {
         "WIND_SHRINE",
         "STICKER_STACK",
         "BLEND",
+        "ROBO_CHALLENGE",
         "WAIT"
     )
 
@@ -177,6 +178,11 @@ object MacroScriptParser {
                     LogCategory.GEAR,
                     "Queue Blender craft (${args["RECIPE"] ?: "Enzymes"})",
                     1600L
+                )
+                "ROBO_CHALLENGE" -> Triple(
+                    LogCategory.FARM,
+                    "Run Robo Bear Challenge waves (${args["ROUNDS"] ?: "10"} rounds)",
+                    2800L
                 )
                 else -> {
                     val secs = (args["SECONDS"]?.toLongOrNull() ?: 2L).coerceIn(1L, 30L)

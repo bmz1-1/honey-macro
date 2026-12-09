@@ -89,8 +89,12 @@ class MacroViewModel(
             initialValue = emptyMap()
         )
 
+    @Volatile
+    private var latestProfilesList: List<MacroProfile> = emptyList()
+
     val profilesState: StateFlow<UiState<List<MacroProfile>>> = repository.observeProfiles(currentUserId)
         .map<List<MacroProfile>, UiState<List<MacroProfile>>> { list ->
+            latestProfilesList = list
             val active = list.firstOrNull { it.active } ?: list.firstOrNull()
             if (active != null) {
                 MacroEngine.updateProfileConfig(active)
@@ -198,6 +202,36 @@ class MacroViewModel(
                 _systemOverlayActive.value = showing
             }
         }
+        MacroEngine.onOverlaySaveProfile = { updated ->
+            saveProfile(updated)
+        }
+        MacroEngine.onOverlayUpdatePreferences = { transform ->
+            updatePreferences(transform)
+        }
+        MacroEngine.onOverlaySelectCornerGravity = { gravity ->
+            val matched = FloatingCorner.entries.firstOrNull { it.gravity == gravity }
+            if (matched != null) {
+                _floatingTab.update { it.copy(corner = matched) }
+            }
+        }
+        MacroEngine.onOverlayHideTab = {
+            _floatingTab.update { it.copy(visible = false, expanded = false) }
+        }
+        MacroEngine.onOverlaySwitchProfileName = { targetName ->
+            val matched = latestProfilesList.firstOrNull { it.name.equals(targetName, ignoreCase = true) }
+            if (matched != null) {
+                activateProfile(matched, latestProfilesList)
+            }
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        MacroEngine.onOverlaySaveProfile = null
+        MacroEngine.onOverlayUpdatePreferences = null
+        MacroEngine.onOverlaySelectCornerGravity = null
+        MacroEngine.onOverlayHideTab = null
+        MacroEngine.onOverlaySwitchProfileName = null
     }
 
     fun clearBanner() {
@@ -216,10 +250,12 @@ class MacroViewModel(
                 }
             }
         }
-        _floatingTab.update { it.copy(visible = true) }
-        HoneyMacroAccessibilityService.instance?.let { service ->
-            service.showFloatingTab(_floatingTab.value.corner.gravity)
-            _systemOverlayActive.value = true
+        if (afkPreferences.value.floatingTapEnabled) {
+            _floatingTab.update { it.copy(visible = true) }
+            HoneyMacroAccessibilityService.instance?.let { service ->
+                service.showFloatingTab(_floatingTab.value.corner.gravity)
+                _systemOverlayActive.value = true
+            }
         }
     }
 
@@ -227,17 +263,19 @@ class MacroViewModel(
         val service = HoneyMacroAccessibilityService.instance
         if (service == null) {
             _systemOverlayActive.value = false
-            _bannerMessage.value = "Enable Honey Macro Accessibility Service in Android Settings so the overlay can float over Roblox"
+            _bannerMessage.value = "Enable Honey Macro Accessibility Service in Settings so the same floating tab works over Roblox"
             return
         }
         if (service.isFloatingOverlayShowing()) {
             service.removeFloatingOverlay()
             _systemOverlayActive.value = false
-            _bannerMessage.value = "Floating overlay hidden"
+            _floatingTab.update { it.copy(visible = false, expanded = false) }
+            _bannerMessage.value = "Floating tab hidden"
         } else {
+            _floatingTab.update { it.copy(visible = true) }
             service.showFloatingTab(_floatingTab.value.corner.gravity)
             _systemOverlayActive.value = true
-            _bannerMessage.value = "Floating overlay active over Roblox! Drag to reposition, tap CFG for controls."
+            _bannerMessage.value = "Floating tab active over Roblox! Drag to move, tap Expand for controls."
         }
     }
 
@@ -253,12 +291,21 @@ class MacroViewModel(
         MacroEngine.triggerManualConvert(context)
     }
 
+    fun startAccessibilityVision(): Boolean {
+        val started = HoneyMacroAccessibilityService.instance?.startAccessibilityVisionLoop() == true
+        if (started) {
+            _bannerMessage.value = "Screen OCR active via Accessibility (no permission popup, watches in background)"
+        }
+        return started
+    }
+
     fun startVisionProjection(context: Context, resultCode: Int, data: Intent) {
         HoneyVisionProjectionService.start(context, resultCode, data)
         _bannerMessage.value = "Screen Vision OCR & Backpack Meter enabled"
     }
 
     fun stopVisionProjection(context: Context) {
+        HoneyMacroAccessibilityService.instance?.stopAccessibilityVisionLoop()
         HoneyVisionProjectionService.stop(context)
         _bannerMessage.value = "Screen Vision stopped"
     }
@@ -276,41 +323,58 @@ class MacroViewModel(
         _bannerMessage.value = "Applied '${preset.label}' coordinates"
     }
 
+    private fun WorldAutomationState.toPersistedSettings(): WorldPersistedSettings = WorldPersistedSettings(
+        autoConvertEnabled = autoConvertEnabled,
+        bagConvertThresholdPercent = bagConvertThresholdPercent,
+        backpackOcrTextMode = backpackOcrTextMode,
+        autoSprinklerEnabled = autoSprinklerEnabled,
+        sprinklerType = sprinklerType,
+        sprinklerAnchorLockEnabled = sprinklerAnchorLockEnabled,
+        dynamicHeatmapEnabled = dynamicHeatmapEnabled,
+        autoPathingEnabled = autoPathingEnabled,
+        followQuestOcrField = followQuestOcrField,
+        autoItemsEnabled = autoItemsEnabled,
+        smartBuffSyncEnabled = smartBuffSyncEnabled,
+        megaBoostEnabled = megaBoostEnabled,
+        holdOnSproutOrPuff = holdOnSproutOrPuff,
+        puffshroomChainEnabled = puffshroomChainEnabled,
+        viciousNightHuntEnabled = viciousNightHuntEnabled,
+        memoryMatchEnabled = memoryMatchEnabled,
+        stumpSnailParkMode = stumpSnailParkMode,
+        balloonBlessingCheckEnabled = balloonBlessingCheckEnabled,
+        balloonBlessingDecayGuardEnabled = balloonBlessingDecayGuardEnabled,
+        windShrineEnabled = windShrineEnabled,
+        windShrineItem = windShrineItem,
+        stickerStackEnabled = stickerStackEnabled,
+        autoBlenderEnabled = autoBlenderEnabled,
+        blenderRecipe = blenderRecipe,
+        antChallengeEnabled = antChallengeEnabled,
+        beesmasEnabled = beesmasEnabled,
+        nectarPriorityBalancer = nectarPriorityBalancer,
+        autoCannonShortcutsEnabled = autoCannonShortcutsEnabled,
+        stuckWatchdogEnabled = stuckWatchdogEnabled,
+        stuckTimeoutSeconds = stuckTimeoutSeconds,
+        blacklistedFields = blacklistedFields,
+        autoQuestDialogTapper = autoQuestDialogTapper,
+        windyBeeChaseEnabled = windyBeeChaseEnabled,
+        stickBugAutoRunEnabled = stickBugAutoRunEnabled,
+        fireflyNightCollectEnabled = fireflyNightCollectEnabled,
+        autoNectarCondenserEnabled = autoNectarCondenserEnabled,
+        stickerAlertEnabled = stickerAlertEnabled,
+        mondoHourlyAutoDropEnabled = mondoHourlyAutoDropEnabled,
+        boostOnlyMicroConverterEnabled = boostOnlyMicroConverterEnabled,
+        instantQuestTurnInEnabled = instantQuestTurnInEnabled,
+        roboBearAutoEnabled = roboBearAutoEnabled,
+        roboBearMaxRounds = roboBearMaxRounds,
+        hotbarRulesEncoded = WorldPersistedSettings.encodeHotbarRules(hotbarItems),
+        plantersEncoded = WorldPersistedSettings.encodePlanters(planters)
+    )
+
     fun updateWorldSettings(transform: (WorldAutomationState) -> WorldAutomationState) {
         MacroEngine.updateWorldState(transform)
-        val current = MacroEngine.worldState.value
+        val persisted = MacroEngine.worldState.value.toPersistedSettings()
         viewModelScope.launch {
-            calibrationStore.saveWorldSettings(
-                WorldPersistedSettings(
-                    autoConvertEnabled = current.autoConvertEnabled,
-                    bagConvertThresholdPercent = current.bagConvertThresholdPercent,
-                    backpackOcrTextMode = current.backpackOcrTextMode,
-                    autoSprinklerEnabled = current.autoSprinklerEnabled,
-                    sprinklerType = current.sprinklerType,
-                    sprinklerAnchorLockEnabled = current.sprinklerAnchorLockEnabled,
-                    dynamicHeatmapEnabled = current.dynamicHeatmapEnabled,
-                    autoPathingEnabled = current.autoPathingEnabled,
-                    followQuestOcrField = current.followQuestOcrField,
-                    autoItemsEnabled = current.autoItemsEnabled,
-                    smartBuffSyncEnabled = current.smartBuffSyncEnabled,
-                    megaBoostEnabled = current.megaBoostEnabled,
-                    holdOnSproutOrPuff = current.holdOnSproutOrPuff,
-                    puffshroomChainEnabled = current.puffshroomChainEnabled,
-                    viciousNightHuntEnabled = current.viciousNightHuntEnabled,
-                    memoryMatchEnabled = current.memoryMatchEnabled,
-                    stumpSnailParkMode = current.stumpSnailParkMode,
-                    balloonBlessingCheckEnabled = current.balloonBlessingCheckEnabled,
-                    balloonBlessingDecayGuardEnabled = current.balloonBlessingDecayGuardEnabled,
-                    windShrineEnabled = current.windShrineEnabled,
-                    windShrineItem = current.windShrineItem,
-                    stickerStackEnabled = current.stickerStackEnabled,
-                    autoBlenderEnabled = current.autoBlenderEnabled,
-                    blenderRecipe = current.blenderRecipe,
-                    antChallengeEnabled = current.antChallengeEnabled,
-                    beesmasEnabled = current.beesmasEnabled,
-                    nectarPriorityBalancer = current.nectarPriorityBalancer
-                )
-            )
+            calibrationStore.saveWorldSettings(persisted)
         }
     }
 
@@ -344,6 +408,21 @@ class MacroViewModel(
         _bannerMessage.value = "Ant Challenge arena pass queued!"
     }
 
+    fun triggerRoboChallengeNow() {
+        MacroEngine.triggerRoboChallengeNow()
+        _bannerMessage.value = "Robo Bear Challenge queued!"
+    }
+
+    fun skipNextQueuedObjective() {
+        MacroEngine.skipNextQueuedObjective()
+        _bannerMessage.value = "Skipped next queued objective"
+    }
+
+    fun clearQueuedObjectives() {
+        MacroEngine.clearQueuedObjectives()
+        _bannerMessage.value = "Cleared queued world objectives"
+    }
+
     fun toggleBeesmasTimer(id: String, enabled: Boolean) {
         MacroEngine.toggleBeesmasTimer(id, enabled)
     }
@@ -355,7 +434,15 @@ class MacroViewModel(
 
     fun rebalancePlantersForLowestNectar() {
         MacroEngine.rebalancePlantersForLowestNectar()
+        persistWorldSnapshot()
         _bannerMessage.value = "Planters assigned to your 3 lowest nectars!"
+    }
+
+    private fun persistWorldSnapshot() {
+        val persisted = MacroEngine.worldState.value.toPersistedSettings()
+        viewModelScope.launch {
+            calibrationStore.saveWorldSettings(persisted)
+        }
     }
 
     fun clearLogs() {
@@ -373,36 +460,7 @@ class MacroViewModel(
     }
 
     fun exportConfigJson(profile: MacroProfile): String {
-        val current = worldState.value
-        val worldSettings = WorldPersistedSettings(
-            autoConvertEnabled = current.autoConvertEnabled,
-            bagConvertThresholdPercent = current.bagConvertThresholdPercent,
-            backpackOcrTextMode = current.backpackOcrTextMode,
-            autoSprinklerEnabled = current.autoSprinklerEnabled,
-            sprinklerType = current.sprinklerType,
-            sprinklerAnchorLockEnabled = current.sprinklerAnchorLockEnabled,
-            dynamicHeatmapEnabled = current.dynamicHeatmapEnabled,
-            autoPathingEnabled = current.autoPathingEnabled,
-            followQuestOcrField = current.followQuestOcrField,
-            autoItemsEnabled = current.autoItemsEnabled,
-            smartBuffSyncEnabled = current.smartBuffSyncEnabled,
-            megaBoostEnabled = current.megaBoostEnabled,
-            holdOnSproutOrPuff = current.holdOnSproutOrPuff,
-            puffshroomChainEnabled = current.puffshroomChainEnabled,
-            viciousNightHuntEnabled = current.viciousNightHuntEnabled,
-            memoryMatchEnabled = current.memoryMatchEnabled,
-            stumpSnailParkMode = current.stumpSnailParkMode,
-            balloonBlessingCheckEnabled = current.balloonBlessingCheckEnabled,
-            balloonBlessingDecayGuardEnabled = current.balloonBlessingDecayGuardEnabled,
-            windShrineEnabled = current.windShrineEnabled,
-            windShrineItem = current.windShrineItem,
-            stickerStackEnabled = current.stickerStackEnabled,
-            autoBlenderEnabled = current.autoBlenderEnabled,
-            blenderRecipe = current.blenderRecipe,
-            antChallengeEnabled = current.antChallengeEnabled,
-            beesmasEnabled = current.beesmasEnabled,
-            nectarPriorityBalancer = current.nectarPriorityBalancer
-        )
+        val worldSettings = worldState.value.toPersistedSettings()
         return ConfigBackupCodec.exportToJson(
             calibration = calibration.value,
             profile = profile,
@@ -412,36 +470,7 @@ class MacroViewModel(
     }
 
     fun importConfigJson(rawJson: String, currentProfile: MacroProfile) {
-        val current = worldState.value
-        val curWorld = WorldPersistedSettings(
-            autoConvertEnabled = current.autoConvertEnabled,
-            bagConvertThresholdPercent = current.bagConvertThresholdPercent,
-            backpackOcrTextMode = current.backpackOcrTextMode,
-            autoSprinklerEnabled = current.autoSprinklerEnabled,
-            sprinklerType = current.sprinklerType,
-            sprinklerAnchorLockEnabled = current.sprinklerAnchorLockEnabled,
-            dynamicHeatmapEnabled = current.dynamicHeatmapEnabled,
-            autoPathingEnabled = current.autoPathingEnabled,
-            followQuestOcrField = current.followQuestOcrField,
-            autoItemsEnabled = current.autoItemsEnabled,
-            smartBuffSyncEnabled = current.smartBuffSyncEnabled,
-            megaBoostEnabled = current.megaBoostEnabled,
-            holdOnSproutOrPuff = current.holdOnSproutOrPuff,
-            puffshroomChainEnabled = current.puffshroomChainEnabled,
-            viciousNightHuntEnabled = current.viciousNightHuntEnabled,
-            memoryMatchEnabled = current.memoryMatchEnabled,
-            stumpSnailParkMode = current.stumpSnailParkMode,
-            balloonBlessingCheckEnabled = current.balloonBlessingCheckEnabled,
-            balloonBlessingDecayGuardEnabled = current.balloonBlessingDecayGuardEnabled,
-            windShrineEnabled = current.windShrineEnabled,
-            windShrineItem = current.windShrineItem,
-            stickerStackEnabled = current.stickerStackEnabled,
-            autoBlenderEnabled = current.autoBlenderEnabled,
-            blenderRecipe = current.blenderRecipe,
-            antChallengeEnabled = current.antChallengeEnabled,
-            beesmasEnabled = current.beesmasEnabled,
-            nectarPriorityBalancer = current.nectarPriorityBalancer
-        )
+        val curWorld = worldState.value.toPersistedSettings()
         val result = ConfigBackupCodec.importFromJson(
             rawJson = rawJson,
             currentProfile = currentProfile,
@@ -479,9 +508,26 @@ class MacroViewModel(
                     blenderRecipe = decoded.worldSettings.blenderRecipe,
                     antChallengeEnabled = decoded.worldSettings.antChallengeEnabled,
                     beesmasEnabled = decoded.worldSettings.beesmasEnabled,
-                    nectarPriorityBalancer = decoded.worldSettings.nectarPriorityBalancer
+                    nectarPriorityBalancer = decoded.worldSettings.nectarPriorityBalancer,
+                    autoCannonShortcutsEnabled = decoded.worldSettings.autoCannonShortcutsEnabled,
+                    stuckWatchdogEnabled = decoded.worldSettings.stuckWatchdogEnabled,
+                    stuckTimeoutSeconds = decoded.worldSettings.stuckTimeoutSeconds,
+                    blacklistedFields = decoded.worldSettings.blacklistedFields,
+                    autoQuestDialogTapper = decoded.worldSettings.autoQuestDialogTapper,
+                    windyBeeChaseEnabled = decoded.worldSettings.windyBeeChaseEnabled,
+                    stickBugAutoRunEnabled = decoded.worldSettings.stickBugAutoRunEnabled,
+                    fireflyNightCollectEnabled = decoded.worldSettings.fireflyNightCollectEnabled,
+                    autoNectarCondenserEnabled = decoded.worldSettings.autoNectarCondenserEnabled,
+                    stickerAlertEnabled = decoded.worldSettings.stickerAlertEnabled,
+                    mondoHourlyAutoDropEnabled = decoded.worldSettings.mondoHourlyAutoDropEnabled,
+                    boostOnlyMicroConverterEnabled = decoded.worldSettings.boostOnlyMicroConverterEnabled,
+                    instantQuestTurnInEnabled = decoded.worldSettings.instantQuestTurnInEnabled,
+                    roboBearAutoEnabled = decoded.worldSettings.roboBearAutoEnabled,
+                    roboBearMaxRounds = decoded.worldSettings.roboBearMaxRounds
                 )
             }
+            MacroEngine.applyPersistedWorldSettings(decoded.worldSettings)
+            persistWorldSnapshot()
             updatePreferences { decoded.safePrefs }
             MacroEngine.updateProfileConfig(decoded.profilePatch)
             saveProfile(decoded.profilePatch)
@@ -559,10 +605,12 @@ class MacroViewModel(
 
     fun toggleHotbarItem(slot: Int, enabled: Boolean) {
         MacroEngine.toggleHotbarItem(slot, enabled)
+        persistWorldSnapshot()
     }
 
     fun updateHotbarItem(slot: Int, itemName: String, triggerMode: HotbarTriggerMode, intervalSeconds: Int) {
         MacroEngine.updateHotbarItem(slot, itemName, triggerMode, intervalSeconds)
+        persistWorldSnapshot()
     }
 
     fun triggerHotbarItemNow(slot: Int) {
@@ -631,6 +679,26 @@ class MacroViewModel(
         _bannerMessage.value = "Vicious Bee Night Hunt sweep queued!"
     }
 
+    fun triggerWindyChaseNow() {
+        MacroEngine.triggerWindyChaseNow()
+        _bannerMessage.value = "Wild Windy Bee cloud chase queued!"
+    }
+
+    fun triggerStickBugNow() {
+        MacroEngine.triggerStickBugNow()
+        _bannerMessage.value = "Stick Bug Totem sweep queued!"
+    }
+
+    fun triggerFireflyNightSweepNow() {
+        MacroEngine.triggerFireflyNightSweepNow()
+        _bannerMessage.value = "Firefly Night Collector sweep queued!"
+    }
+
+    fun triggerNectarCondenserNow() {
+        MacroEngine.triggerNectarCondenserNow()
+        _bannerMessage.value = "Nectar Condenser vial bottling queued!"
+    }
+
     fun startPathRecording(targetName: String) {
         val service = HoneyMacroAccessibilityService.instance
         if (service == null) {
@@ -660,14 +728,17 @@ class MacroViewModel(
 
     fun configurePlanter(slotIndex: Int, planterType: String, field: String, nectarType: String) {
         MacroEngine.configurePlanter(slotIndex, planterType, field, nectarType)
+        persistWorldSnapshot()
     }
 
     fun togglePlanterAuto(slotIndex: Int, enabled: Boolean) {
         MacroEngine.togglePlanterAuto(slotIndex, enabled)
+        persistWorldSnapshot()
     }
 
     fun harvestPlanterNow(slotIndex: Int) {
         MacroEngine.harvestPlanterNow(slotIndex)
+        persistWorldSnapshot()
     }
 
     fun toggleDispenserAutoClaim(id: String, enabled: Boolean) {
@@ -724,6 +795,16 @@ class MacroViewModel(
 
     fun setFloatingTabVisible(visible: Boolean) {
         _floatingTab.update { it.copy(visible = visible) }
+        val service = HoneyMacroAccessibilityService.instance
+        if (service != null) {
+            if (visible) {
+                service.showFloatingTab(_floatingTab.value.corner.gravity)
+                _systemOverlayActive.value = true
+            } else {
+                service.removeFloatingOverlay()
+                _systemOverlayActive.value = false
+            }
+        }
     }
 
     fun setFloatingTabExpanded(expanded: Boolean) {
@@ -822,7 +903,12 @@ class MacroViewModel(
 
     fun updatePreferences(transform: (AfkPreferences) -> AfkPreferences) {
         viewModelScope.launch {
+            val prevEnabled = afkPreferences.value.floatingTapEnabled
             preferencesStore.update(transform)
+            val updated = transform(afkPreferences.value)
+            if (updated.floatingTapEnabled != prevEnabled) {
+                setFloatingTabVisible(updated.floatingTapEnabled)
+            }
         }
     }
 

@@ -7,7 +7,8 @@ data class PathStep(
     val angleDeg: Float,
     val durationMs: Long,
     val jump: Boolean = false,
-    val label: String
+    val label: String,
+    val gliderDoubleTap: Boolean = false
 )
 
 object BssPathEngine {
@@ -24,9 +25,90 @@ object BssPathEngine {
         "Clover Field"
     )
 
+    val windyFieldOrder = listOf(
+        "Mountain Top Field",
+        "Pine Tree Forest",
+        "Pumpkin Patch",
+        "Cactus Field",
+        "Dandelion Field"
+    )
+
+    val stickBugTotemOrder = listOf(
+        "Sunflower Field",
+        "Dandelion Field",
+        "Clover Field",
+        "Spider Field",
+        "Strawberry Field",
+        "Bamboo Field",
+        "Pineapple Patch"
+    )
+
+    val fireflyNightFieldOrder = listOf(
+        "Pine Tree Forest",
+        "Bamboo Field",
+        "Mushroom Field",
+        "Dandelion Field"
+    )
+
     fun resolveRoute(targetKey: String, defaultRoute: List<PathStep>, hiveSlot: Int): List<PathStep> {
         val custom = customRoutes[targetKey]?.takeIf { it.isNotEmpty() }
         return applyHiveSlotOffset(hiveSlot, custom ?: defaultRoute)
+    }
+
+    fun hiveToFieldPreferredPath(fieldName: String, useCannonShortcuts: Boolean): List<PathStep> {
+        val custom = customRoutes[fieldName]?.takeIf { it.isNotEmpty() }
+        if (custom != null) return custom
+        if (useCannonShortcuts) {
+            hiveToFieldCannonPath(fieldName)?.let { return it }
+        }
+        return hiveToFieldPath(fieldName)
+    }
+
+    /**
+     * Fast Red/Blue/Yellow Cannon + double-tap Glider launches for upper BSS fields.
+     */
+    fun hiveToFieldCannonPath(fieldName: String): List<PathStep>? = when (fieldName) {
+        "Pine Tree Forest" -> listOf(
+            PathStep(-90f, 920L, label = "Exit hive toward Red Cannon pad"),
+            PathStep(-34f, 1180L, jump = true, label = "Board Red Cannon -> Launch + Glider to Pine Tree", gliderDoubleTap = true),
+            PathStep(-118f, 900L, label = "Land & lock Pine Tree NW anchor")
+        )
+        "Mountain Top Field" -> listOf(
+            PathStep(-90f, 920L, label = "Exit hive toward Red Cannon pad"),
+            PathStep(-34f, 1180L, jump = true, label = "Launch Red Cannon straight to Mountain Top", gliderDoubleTap = true)
+        )
+        "Pumpkin Patch" -> listOf(
+            PathStep(-90f, 920L, label = "Exit hive toward Red Cannon pad"),
+            PathStep(-26f, 1120L, jump = true, label = "Launch Red Cannon -> Glide into Pumpkin Patch", gliderDoubleTap = true),
+            PathStep(-90f, 700L, label = "Anchor in Pumpkin Patch")
+        )
+        "Cactus Field" -> listOf(
+            PathStep(-90f, 920L, label = "Exit hive toward Red Cannon pad"),
+            PathStep(18f, 1100L, jump = true, label = "Launch Red Cannon -> Glide to Cactus plateau", gliderDoubleTap = true)
+        )
+        "Rose Field" -> listOf(
+            PathStep(-90f, 920L, label = "Exit hive toward Red Cannon pad"),
+            PathStep(36f, 1080L, jump = true, label = "Launch Red Cannon -> Glide to Rose Field", gliderDoubleTap = true)
+        )
+        "Pineapple Patch" -> listOf(
+            PathStep(-90f, 920L, label = "Exit hive toward Blue Cannon pad"),
+            PathStep(-132f, 1150L, jump = true, label = "Launch Blue Cannon -> Glide to Pineapple", gliderDoubleTap = true)
+        )
+        "Pepper Patch" -> listOf(
+            PathStep(-90f, 920L, label = "Exit hive toward Red Cannon pad"),
+            PathStep(-34f, 1180L, jump = true, label = "Red Cannon -> Glide toward 35-Bee Pepper ridge", gliderDoubleTap = true),
+            PathStep(24f, 1250L, jump = true, label = "Drop into Pepper Patch")
+        )
+        "Coconut Field" -> listOf(
+            PathStep(-90f, 920L, label = "Exit hive toward Red Cannon pad"),
+            PathStep(-34f, 1180L, jump = true, label = "Red Cannon -> Glide over 35-Bee Coconut ledge", gliderDoubleTap = true),
+            PathStep(12f, 1150L, label = "Enter Coconut Field safe zone")
+        )
+        "Stump Field" -> listOf(
+            PathStep(-90f, 920L, label = "Exit hive toward Blue/Red Cannon"),
+            PathStep(-115f, 1180L, jump = true, label = "Cannon launch -> Glide straight onto Stump", gliderDoubleTap = true)
+        )
+        else -> null
     }
 
     /**
@@ -252,6 +334,16 @@ object BssPathEngine {
             PathStep(-90f, 1050L, label = "Walk toward Ticket Tent & Snow Machine"),
             PathStep(-135f, 1300L, jump = true, label = "Trigger Snow Machine")
         )
+        "nectar_condenser" -> listOf(
+            PathStep(-90f, 950L, label = "Leave hive toward 30-Bee Nectar Pot / Condenser"),
+            PathStep(22f, 1650L, jump = true, label = "Climb 30-Bee stairs to Nectar Condenser"),
+            PathStep(-65f, 1050L, label = "Bottle full nectar into Nectar Vial")
+        )
+        "robo_challenge" -> listOf(
+            PathStep(-90f, 950L, label = "Leave hive toward 30-Bee Robo Challenge zone"),
+            PathStep(-35f, 1450L, jump = true, label = "Ride Red Cannon to 30-Bee Robo Bear ridge"),
+            PathStep(28f, 1550L, jump = true, label = "Approach Robo Bear Challenge terminal")
+        )
         else -> listOf(
             PathStep(-90f, 1200L, label = "Navigate from Hive toward $objectiveId")
         )
@@ -271,11 +363,25 @@ object BssPathEngine {
         PathStep(135f, 550L, jump = false, label = "Ant Sweep South-West")
     )
 
+    fun roboBearCombatSteps(): List<PathStep> = listOf(
+        PathStep(0f, 640L, jump = true, label = "RBC Strafe East + Dodge Cogmowers"),
+        PathStep(-90f, 600L, jump = false, label = "RBC Push North Tokens"),
+        PathStep(180f, 640L, jump = true, label = "RBC Strafe West + Clear Mosquitos"),
+        PathStep(90f, 600L, jump = false, label = "RBC Drop South Anchor")
+    )
+
     fun sproutOrbitalSweepSteps(): List<PathStep> = listOf(
         PathStep(-45f, 440L, label = "Sprout Perimeter NE"),
         PathStep(45f, 440L, label = "Sprout Perimeter SE"),
         PathStep(135f, 440L, label = "Sprout Perimeter SW"),
         PathStep(-135f, 440L, label = "Sprout Perimeter NW")
+    )
+
+    fun coconutCatchSteps(): List<PathStep> = listOf(
+        PathStep(0f, 350L, jump = false, label = "Coconut Catcher East"),
+        PathStep(90f, 350L, jump = false, label = "Coconut Catcher South"),
+        PathStep(180f, 350L, jump = false, label = "Coconut Catcher West"),
+        PathStep(-90f, 350L, jump = false, label = "Coconut Catcher North")
     )
 
     fun snailMicroNudgeSteps(): List<PathStep> = listOf(

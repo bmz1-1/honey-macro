@@ -54,6 +54,14 @@ import com.example.ui.theme.VioletScript
 import java.text.SimpleDateFormat
 import java.util.Locale
 
+private data class FieldPerformanceStat(
+    val field: String,
+    val sessionCount: Int,
+    val totalHoney: Long,
+    val avgRate: Long,
+    val bestRate: Long
+)
+
 @Composable
 fun AnalyticsScreen(
     runtimeState: MacroRuntimeState,
@@ -251,57 +259,90 @@ fun AnalyticsScreen(
             }
         }
 
-        // Honey by Field Breakdown
-        if (sessions.isNotEmpty()) {
-            val fieldBreakdown = sessions
+        // Per-Field Honey/Hr Comparison
+        val comparisonFields = if (sessions.isNotEmpty()) {
+            sessions
                 .groupBy { it.targetField.ifBlank { "Unknown Field" } }
                 .map { (field, list) ->
-                    Triple(
-                        field,
-                        list.sumOf { it.honeyEarned },
-                        list.maxOfOrNull { it.honeyPerHour } ?: 0L
+                    FieldPerformanceStat(
+                        field = field,
+                        sessionCount = list.size,
+                        totalHoney = list.sumOf { it.honeyEarned },
+                        avgRate = list.sumOf { it.honeyPerHour } / list.size.coerceAtLeast(1),
+                        bestRate = list.maxOfOrNull { it.honeyPerHour } ?: 0L
                     )
                 }
-                .sortedByDescending { it.second }
-                .take(5)
-            val maxFieldHoney = (fieldBreakdown.firstOrNull()?.second ?: 1L).coerceAtLeast(1L)
+                .sortedByDescending { it.avgRate }
+                .take(6)
+        } else if (runtimeState.honeyEarned > 0L && runtimeState.activeField.isNotBlank()) {
+            listOf(
+                FieldPerformanceStat(
+                    field = runtimeState.activeField,
+                    sessionCount = 1,
+                    totalHoney = runtimeState.honeyEarned,
+                    avgRate = runtimeState.honeyPerHour,
+                    bestRate = maxOf(runtimeState.bestHoneyPerHour, runtimeState.honeyPerHour)
+                )
+            )
+        } else {
+            emptyList()
+        }
+
+        if (comparisonFields.isNotEmpty()) {
+            val maxAvgRate = (comparisonFields.maxOfOrNull { it.avgRate } ?: 1L).coerceAtLeast(1L)
 
             item {
                 BronzePanelCard {
-                    Text(
-                        text = "HONEY BY FIELD BREAKDOWN",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = BronzeBright
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "PER-FIELD HONEY/HR COMPARISON",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = BronzeBright
+                        )
+                        StatusPillBadge(
+                            text = "${comparisonFields.size} FIELDS",
+                            accentColor = CyanDrift
+                        )
+                    }
                     Spacer(Modifier.height(10.dp))
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        fieldBreakdown.forEach { (field, totalHoney, bestRate) ->
-                            val frac = (totalHoney.toFloat() / maxFieldHoney.toFloat()).coerceIn(0.04f, 1f)
-                            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        comparisonFields.forEachIndexed { idx, stat ->
+                            val frac = (stat.avgRate.toFloat() / maxAvgRate.toFloat()).coerceIn(0.05f, 1f)
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     modifier = Modifier.fillMaxWidth()
                                 ) {
                                     Text(
-                                        text = field,
+                                        text = "#${idx + 1} ${stat.field} (${stat.sessionCount}x)",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = CreamPrimary
                                     )
                                     Text(
-                                        text = "${MacroEngine.formatCompactNumber(totalHoney)} • ${MacroEngine.formatCompactNumber(bestRate)}/h",
+                                        text = "Avg ${MacroEngine.formatCompactNumber(stat.avgRate)}/h",
                                         fontFamily = JetBrainsMonoFamily,
                                         style = MaterialTheme.typography.labelSmall,
-                                        color = HoneyGlow
+                                        color = if (idx == 0) EmeraldSafe else HoneyGlow
                                     )
                                 }
                                 LinearProgressIndicator(
                                     progress = { frac },
-                                    color = HoneyGold,
+                                    color = if (idx == 0) EmeraldSafe else HoneyGold,
                                     trackColor = EspressoDeepest,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .height(6.dp)
                                         .clip(RoundedCornerShape(50))
+                                )
+                                Text(
+                                    text = "Peak ${MacroEngine.formatCompactNumber(stat.bestRate)}/h • Total ${MacroEngine.formatCompactNumber(stat.totalHoney)}",
+                                    fontFamily = JetBrainsMonoFamily,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = CreamMuted
                                 )
                             }
                         }

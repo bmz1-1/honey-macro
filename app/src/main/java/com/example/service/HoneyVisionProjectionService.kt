@@ -80,31 +80,37 @@ class HoneyVisionProjectionService : Service() {
             return START_NOT_STICKY
         }
 
-        val notification = buildNotification()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            startForeground(
-                NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
-            )
-        } else {
-            startForeground(NOTIFICATION_ID, notification)
-        }
+        try {
+            val notification = buildNotification()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                startForeground(
+                    NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION
+                )
+            } else {
+                startForeground(NOTIFICATION_ID, notification)
+            }
 
-        val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
-        val projection = mgr.getMediaProjection(resultCode, data)
-        if (projection == null) {
+            val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
+            val projection = mgr.getMediaProjection(resultCode, data)
+            if (projection == null) {
+                stopSelf()
+                return START_NOT_STICKY
+            }
+
+            mediaProjection = projection
+            projection.registerCallback(projectionCallback, captureHandler)
+
+            val (width, height, dpi) = resolveDisplayBounds()
+            setupImageReaderAndDisplay(width, height, dpi)
+            ScreenVisionEngine.setProjectionActive(true)
+            return START_STICKY
+        } catch (_: Throwable) {
+            cleanupProjection()
             stopSelf()
             return START_NOT_STICKY
         }
-
-        mediaProjection = projection
-        projection.registerCallback(projectionCallback, captureHandler)
-
-        val (width, height, dpi) = resolveDisplayBounds()
-        setupImageReaderAndDisplay(width, height, dpi)
-        ScreenVisionEngine.setProjectionActive(true)
-        return START_STICKY
     }
 
     private fun resolveDisplayBounds(): Triple<Int, Int, Int> {
@@ -123,50 +129,90 @@ class HoneyVisionProjectionService : Service() {
     }
 
     private fun setupImageReaderAndDisplay(width: Int, height: Int, dpi: Int) {
-        virtualDisplay?.release()
-        imageReader?.close()
+        try {
+            virtualDisplay?.release()
+            imageReader?.close()
 
-        val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
-        reader.setOnImageAvailableListener({ r ->
-            val image = r.acquireLatestImage() ?: return@setOnImageAvailableListener
-            try {
-                val now = System.currentTimeMillis()
-                if (now - lastAnalyzedAtMs < ScreenVisionEngine.visionFrameIntervalMs) {
-                    return@setOnImageAvailableListener
+            val reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
+            reader.setOnImageAvailableListener({ r ->
+                val image = try {
+                    r.acquireLatestImage()
+                } catch (_: Throwable) {
+                    null
+                } ?: return@setOnImageAvailableListener
+                var rawBitmap: Bitmap? = null
+                var cropped: Bitmap? = null
+                try {
+                    val now = System.currentTimeMillis()
+                    if (now - lastAnalyzedAtMs < ScreenVisionEngine.visionFrameIntervalMs) {
+                        return@setOnImageAvailableListener
+                    }
+                    lastAnalyzedAtMs = now
+                    val plane = image.planes.firstOrNull() ?: return@setOnImageAvailableListener
+                    val buffer = plane.buffer
+                    val pixelStride = plane.pixelStride.coerceAtLeast(4)
+                    val rowStride = plane.rowStride
+                    val rowPadding = (rowStride - pixelStride * width).coerceAtLeast(0)
+                    val bitmapWidth = width + rowPadding / pixelStride
+                    val neededBytes = bitmapWidth * height * pixelStride
+                    if (buffer.remaining() < width * height * pixelStride) {
+                        return@setOnImageAvailableListener
+                    }
+                    if (buffer.remaining() >= neededBytes) {
+                        rawBitmap = Bitmap.createBitmap(bitmapWidth, height, Bitmap.Config.ARGB_8888)
+                        rawBitmap.copyPixelsFromBuffer(buffer)
+                        cropped = if (bitmapWidth != width) {
+                            Bitmap.createBitmap(rawBitmap, 0, 0, width, height)
+                        } else {
+                            rawBitmap
+                        }
+                    } else {
+                        cropped = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+                        val rowBytes = width * pixelStride
+                        val rowData = ByteArray(rowBytes)
+                        val targetBuf = java.nio.ByteBuffer.allocate(width * height * pixelStride)
+                        for (row in 0 until height) {
+                            val rowPos = row * rowStride
+                            if (rowPos + rowBytes <= buffer.limit()) {
+                                buffer.position(rowPos)
+                                buffer.get(rowData, 0, rowBytes)
+                                targetBuf.put(rowData, 0, rowBytes)
+                            }
+                        }
+                        targetBuf.rewind()
+                        cropped.copyPixelsFromBuffer(targetBuf)
+                    }
+                    ScreenVisionEngine.processCapturedBitmap(cropped)
+                } catch (_: Throwable) {
+                } finally {
+                    if (cropped != null && cropped !== rawBitmap && !cropped.isRecycled) {
+                        cropped.recycle()
+                    }
+                    if (rawBitmap != null && !rawBitmap.isRecycled) {
+                        rawBitmap.recycle()
+                    }
+                    try {
+                        image.close()
+                    } catch (_: Throwable) {
+                    }
                 }
-                lastAnalyzedAtMs = now
-                val plane = image.planes.firstOrNull() ?: return@setOnImageAvailableListener
-                val buffer = plane.buffer
-                val pixelStride = plane.pixelStride
-                val rowStride = plane.rowStride
-                val rowPadding = rowStride - pixelStride * width
-                val bitmapWidth = width + rowPadding / pixelStride
-                val rawBitmap = Bitmap.createBitmap(bitmapWidth, height, Bitmap.Config.ARGB_8888)
-                rawBitmap.copyPixelsFromBuffer(buffer)
-                val cropped = if (bitmapWidth != width) {
-                    Bitmap.createBitmap(rawBitmap, 0, 0, width, height).also { rawBitmap.recycle() }
-                } else {
-                    rawBitmap
-                }
-                ScreenVisionEngine.processCapturedBitmap(cropped)
-                cropped.recycle()
-            } catch (_: Exception) {
-            } finally {
-                image.close()
-            }
-        }, captureHandler)
+            }, captureHandler)
 
-        imageReader = reader
-        virtualDisplay = mediaProjection?.createVirtualDisplay(
-            "HoneyMacroVision",
-            width,
-            height,
-            dpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            reader.surface,
-            null,
-            captureHandler
-        )
+            imageReader = reader
+            virtualDisplay = mediaProjection?.createVirtualDisplay(
+                "HoneyMacroVision",
+                width,
+                height,
+                dpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                reader.surface,
+                null,
+                captureHandler
+            )
+        } catch (_: Throwable) {
+            cleanupProjection()
+            stopSelf()
+        }
     }
 
     private fun cleanupProjection() {

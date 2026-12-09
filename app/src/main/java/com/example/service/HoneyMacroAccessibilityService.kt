@@ -3,6 +3,7 @@ package com.example.service
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.content.Intent
+import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
@@ -10,6 +11,8 @@ import android.graphics.Path
 import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
+import android.view.Display
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -18,15 +21,49 @@ import android.view.accessibility.AccessibilityEvent
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.annotation.RequiresApi
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
+import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.ViewModelStoreOwner
+import androidx.lifecycle.setViewTreeLifecycleOwner
+import androidx.lifecycle.setViewTreeViewModelStoreOwner
+import androidx.savedstate.SavedStateRegistry
+import androidx.savedstate.SavedStateRegistryController
+import androidx.savedstate.SavedStateRegistryOwner
+import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import com.example.MainActivity
 import com.example.engine.BssPathEngine
 import com.example.engine.MacroEngine
 import com.example.engine.PathStep
+import com.example.engine.ScreenVisionEngine
 import com.example.model.CalibrationTarget
 import com.example.model.DeviceCalibration
 import com.example.model.MacroStatus
 import com.example.model.ScreenPoint
 import com.example.model.ScreenRegion
+import com.example.ui.FloatingCorner
+import com.example.ui.FloatingTabState
+import com.example.ui.components.FloatingMacroTabContent
+import com.example.ui.theme.BronzeOutlineBrush
+import com.example.ui.theme.CreamSecondary
+import com.example.ui.theme.EspressoCard
+import com.example.ui.theme.HoneyGlow
+import com.example.ui.theme.HoneyMacroTheme
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -37,22 +74,53 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlin.coroutines.resume
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.random.Random
 
+private class ServiceOverlayLifecycleOwner :
+    LifecycleOwner, ViewModelStoreOwner, SavedStateRegistryOwner {
+
+    private val lifecycleRegistry = LifecycleRegistry(this)
+    private val savedStateController = SavedStateRegistryController.create(this)
+    override val viewModelStore = ViewModelStore()
+
+    override val lifecycle: Lifecycle
+        get() = lifecycleRegistry
+
+    override val savedStateRegistry: SavedStateRegistry
+        get() = savedStateController.savedStateRegistry
+
+    fun start() {
+        savedStateController.performRestore(null)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+    }
+
+    fun destroy() {
+        try {
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+            lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        } catch (_: Throwable) {
+        }
+        viewModelStore.clear()
+    }
+}
+
 class HoneyMacroAccessibilityService : AccessibilityService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var overlayCollectorJob: Job? = null
+    private var visionLoopJob: Job? = null
     private var windowManager: WindowManager? = null
-    private var overlayRoot: LinearLayout? = null
+    private var overlayRoot: View? = null
     private var overlayParams: WindowManager.LayoutParams? = null
-    private var statusText: TextView? = null
-    private var bagText: TextView? = null
-    private var pauseBtn: Button? = null
-    private var settingsDrawer: LinearLayout? = null
-    private var isExpanded = false
+    private var overlayLifecycleOwner: ServiceOverlayLifecycleOwner? = null
+    private val overlayCornerState = MutableStateFlow(FloatingCorner.TOP_RIGHT)
+    private val overlayExpandedState = MutableStateFlow(false)
     private var calibrationGuideOverlayView: View? = null
 
     private var recorderOverlayRoot: LinearLayout? = null
@@ -61,6 +129,10 @@ class HoneyMacroAccessibilityService : AccessibilityService() {
     private val recordedLegs = mutableListOf<PathStep>()
     private var recordingTargetName: String = ""
     private var recordingCallback: ((String, List<PathStep>, Boolean) -> Unit)? = null
+    private var oledBlackoutView: View? = null
+    private var oledWakePillView: View? = null
+    private var oledWakeLifecycleOwner: ServiceOverlayLifecycleOwner? = null
+    private var oledObserverJob: Job? = null
 
     @Volatile
     private var calibration: DeviceCalibration = DeviceCalibration()
@@ -70,7 +142,19 @@ class HoneyMacroAccessibilityService : AccessibilityService() {
         instance = this
         windowManager = getSystemService(WINDOW_SERVICE) as WindowManager
         MacroEngine.syncAccessibilityStatus(true)
-        observeEngineForOverlay()
+        if (MacroEngine.afkPrefsFlow.value.floatingTapEnabled) {
+            showFloatingTab(overlayCornerState.value.gravity)
+        }
+        oledObserverJob?.cancel()
+        oledObserverJob = serviceScope.launch {
+            MacroEngine.afkPrefsFlow.collect { prefs ->
+                if (prefs.oledNightDimmer) {
+                    showOledDimmerOverRoblox()
+                } else {
+                    removeOledDimmerOverRoblox()
+                }
+            }
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -79,6 +163,8 @@ class HoneyMacroAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {
         MacroEngine.syncAccessibilityStatus(false)
+        stopAccessibilityVisionLoop()
+        removeOledDimmerOverRoblox()
         removeFloatingOverlay()
         removeCalibrationGuidesOverlay()
         stopPathRecorderOverlay(save = false)
@@ -86,10 +172,12 @@ class HoneyMacroAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         super.onDestroy()
+        stopAccessibilityVisionLoop()
+        oledObserverJob?.cancel()
+        removeOledDimmerOverRoblox()
         removeFloatingOverlay()
         removeCalibrationGuidesOverlay()
         stopPathRecorderOverlay(save = false)
-        overlayCollectorJob?.cancel()
         serviceScope.cancel()
         if (instance === this) {
             instance = null
@@ -102,21 +190,124 @@ class HoneyMacroAccessibilityService : AccessibilityService() {
         calibrationGuideOverlayView?.postInvalidate()
     }
 
-    private fun observeEngineForOverlay() {
-        overlayCollectorJob?.cancel()
-        overlayCollectorJob = serviceScope.launch {
-            MacroEngine.state.collect { state ->
-                statusText?.text = if (state.status == MacroStatus.PAUSED) "PAUSED" else state.status.label.uppercase()
-                val shortField = state.activeField.substringBefore(" ").uppercase()
-                val rateStr = MacroEngine.formatCompactNumber(state.honeyPerHour)
-                bagText?.text = "BAG ${state.bagFillPercent}% • $rateStr/h • $shortField"
-                pauseBtn?.text = if (state.status == MacroStatus.PAUSED) "RESUME" else "PAUSE"
+    fun isAccessibilityVisionRunning(): Boolean = visionLoopJob?.isActive == true
+
+    fun startAccessibilityVisionLoop(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false
+        if (visionLoopJob?.isActive == true) {
+            ScreenVisionEngine.setProjectionActive(true)
+            return true
+        }
+        ScreenVisionEngine.setProjectionActive(true)
+        val snap = MacroEngine.state.value
+        HoneyMacroForegroundService.startOrUpdate(
+            this,
+            isRunning = true,
+            isPaused = snap.status == MacroStatus.PAUSED || snap.status == MacroStatus.IDLE,
+            summary = if (snap.status == MacroStatus.IDLE) {
+                "Screen OCR Watching (Tap Stop anytime)"
+            } else {
+                snap.activeField
+            }
+        )
+        visionLoopJob = serviceScope.launch(Dispatchers.Default) {
+            var backoffMs = 1050L
+            while (true) {
+                val took = captureAndProcessAccessibilityFrame()
+                backoffMs = if (took) 1050L else 1350L
+                delay(backoffMs)
+            }
+        }
+        return true
+    }
+
+    fun stopAccessibilityVisionLoop() {
+        visionLoopJob?.cancel()
+        visionLoopJob = null
+        ScreenVisionEngine.setProjectionActive(false)
+        val snap = MacroEngine.state.value
+        if (snap.status == MacroStatus.IDLE) {
+            HoneyMacroForegroundService.stop(this)
+        } else {
+            HoneyMacroForegroundService.startOrUpdate(
+                this,
+                isRunning = true,
+                isPaused = snap.status == MacroStatus.PAUSED,
+                summary = snap.activeField
+            )
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.R)
+    private suspend fun captureAndProcessAccessibilityFrame(): Boolean {
+        val executor = ContextCompat.getMainExecutor(this)
+        return suspendCancellableCoroutine { cont ->
+            try {
+                takeScreenshot(
+                    Display.DEFAULT_DISPLAY,
+                    executor,
+                    object : TakeScreenshotCallback {
+                        override fun onSuccess(screenshot: ScreenshotResult) {
+                            val hwBuffer = screenshot.hardwareBuffer
+                            val colorSpace = screenshot.colorSpace
+                            serviceScope.launch(Dispatchers.Default) {
+                                var hwBitmap: Bitmap? = null
+                                var softBitmap: Bitmap? = null
+                                var scaledBitmap: Bitmap? = null
+                                var processed = false
+                                try {
+                                    hwBitmap = Bitmap.wrapHardwareBuffer(hwBuffer, colorSpace)
+                                    if (hwBitmap != null) {
+                                        softBitmap = hwBitmap.copy(Bitmap.Config.ARGB_8888, false)
+                                        if (softBitmap != null) {
+                                            val targetW = (softBitmap.width / 2).coerceAtLeast(360)
+                                            val targetH = (softBitmap.height / 2).coerceAtLeast(360)
+                                            scaledBitmap = if (softBitmap.width > targetW * 1.4f) {
+                                                Bitmap.createScaledBitmap(softBitmap, targetW, targetH, false)
+                                            } else {
+                                                softBitmap
+                                            }
+                                            ScreenVisionEngine.processCapturedBitmap(scaledBitmap)
+                                            processed = true
+                                        }
+                                    }
+                                } catch (_: Throwable) {
+                                } finally {
+                                    if (scaledBitmap != null && scaledBitmap !== softBitmap && !scaledBitmap.isRecycled) {
+                                        scaledBitmap.recycle()
+                                    }
+                                    if (softBitmap != null && !softBitmap.isRecycled) {
+                                        softBitmap.recycle()
+                                    }
+                                    if (hwBitmap != null && !hwBitmap.isRecycled) {
+                                        hwBitmap.recycle()
+                                    }
+                                    try {
+                                        hwBuffer.close()
+                                    } catch (_: Throwable) {
+                                    }
+                                    if (cont.isActive) cont.resume(processed)
+                                }
+                            }
+                        }
+
+                        override fun onFailure(errorCode: Int) {
+                            if (cont.isActive) cont.resume(false)
+                        }
+                    }
+                )
+            } catch (_: Throwable) {
+                if (cont.isActive) cont.resume(false)
             }
         }
     }
 
     fun showFloatingTab(cornerGravity: Int = Gravity.TOP or Gravity.END) {
         serviceScope.launch {
+            val resolvedCorner = FloatingCorner.entries.firstOrNull { it.gravity == cornerGravity }
+                ?: FloatingCorner.TOP_RIGHT
+            overlayCornerState.value = resolvedCorner
+
             if (overlayRoot != null) {
                 overlayParams?.let { params ->
                     params.gravity = cornerGravity
@@ -125,189 +316,13 @@ class HoneyMacroAccessibilityService : AccessibilityService() {
                     } catch (_: Exception) {
                     }
                 }
+                _overlayShowingFlow.value = true
                 return@launch
             }
             val wm = windowManager ?: return@launch
-            val bronzeStroke = Color.parseColor("#CD7F32")
-            val darkSurface = Color.parseColor("#EE1A140E")
-            val honeyText = Color.parseColor("#FFE4B857")
-            val mutedText = Color.parseColor("#FFD9C3A3")
-            val cyanText = Color.parseColor("#FF6AD6E6")
 
-            val container = LinearLayout(this@HoneyMacroAccessibilityService).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(24, 18, 24, 18)
-                background = GradientDrawable().apply {
-                    setColor(darkSurface)
-                    cornerRadius = 36f
-                    setStroke(4, bronzeStroke)
-                }
-            }
-
-            val topRow = LinearLayout(this@HoneyMacroAccessibilityService).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-            }
-
-            val infoCol = LinearLayout(this@HoneyMacroAccessibilityService).apply {
-                orientation = LinearLayout.VERTICAL
-                setPadding(0, 0, 14, 0)
-            }
-
-            val label = TextView(this@HoneyMacroAccessibilityService).apply {
-                text = "HONEY"
-                setTextColor(honeyText)
-                textSize = 11f
-            }
-            statusText = label
-
-            val bagLabel = TextView(this@HoneyMacroAccessibilityService).apply {
-                val initField = MacroEngine.state.value.activeField.substringBefore(" ").uppercase()
-                text = "BAG ${MacroEngine.state.value.bagFillPercent}% • $initField"
-                setTextColor(cyanText)
-                textSize = 10f
-            }
-            bagText = bagLabel
-
-            infoCol.addView(label)
-            infoCol.addView(bagLabel)
-
-            // Drag handle on status/field info column so user can move the pill anywhere over Roblox
-            var dragStartX = 0
-            var dragStartY = 0
-            var touchStartX = 0f
-            var touchStartY = 0f
-            infoCol.setOnTouchListener { _, event ->
-                val params = overlayParams ?: return@setOnTouchListener false
-                when (event.action) {
-                    MotionEvent.ACTION_DOWN -> {
-                        dragStartX = params.x
-                        dragStartY = params.y
-                        touchStartX = event.rawX
-                        touchStartY = event.rawY
-                        true
-                    }
-                    MotionEvent.ACTION_MOVE -> {
-                        val dx = (event.rawX - touchStartX).toInt()
-                        val dy = (event.rawY - touchStartY).toInt()
-                        val isEnd = (params.gravity and Gravity.END) == Gravity.END
-                        val isBottom = (params.gravity and Gravity.BOTTOM) == Gravity.BOTTOM
-                        params.x = (if (isEnd) dragStartX - dx else dragStartX + dx).coerceAtLeast(0)
-                        params.y = (if (isBottom) dragStartY - dy else dragStartY + dy).coerceAtLeast(0)
-                        try {
-                            windowManager?.updateViewLayout(overlayRoot, params)
-                        } catch (_: Exception) {
-                        }
-                        true
-                    }
-                    else -> false
-                }
-            }
-
-            val toggleBtn = Button(this@HoneyMacroAccessibilityService).apply {
-                text = if (MacroEngine.state.value.status == MacroStatus.PAUSED) "RESUME" else "PAUSE"
-                setTextColor(honeyText)
-                textSize = 11f
-                setPadding(20, 8, 20, 8)
-                minimumHeight = 0
-                minimumWidth = 0
-                background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#33CD7F32"))
-                    cornerRadius = 24f
-                    setStroke(3, bronzeStroke)
-                }
-                setOnClickListener {
-                    MacroEngine.togglePauseResume(this@HoneyMacroAccessibilityService)
-                }
-            }
-            pauseBtn = toggleBtn
-
-            val gearBtn = Button(this@HoneyMacroAccessibilityService).apply {
-                text = "CFG"
-                setTextColor(mutedText)
-                textSize = 11f
-                setPadding(18, 8, 18, 8)
-                minimumHeight = 0
-                minimumWidth = 0
-                background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#22CD7F32"))
-                    cornerRadius = 24f
-                    setStroke(3, bronzeStroke)
-                }
-                setOnClickListener {
-                    isExpanded = !isExpanded
-                    settingsDrawer?.visibility = if (isExpanded) View.VISIBLE else View.GONE
-                }
-            }
-
-            val closeBtn = Button(this@HoneyMacroAccessibilityService).apply {
-                text = "✕"
-                setTextColor(Color.parseColor("#FFFFB4A2"))
-                textSize = 11f
-                setPadding(12, 6, 12, 6)
-                minimumHeight = 0
-                minimumWidth = 0
-                background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#18B0422E"))
-                    cornerRadius = 24f
-                    setStroke(2, Color.parseColor("#44B0422E"))
-                }
-                setOnClickListener {
-                    removeFloatingOverlay()
-                }
-            }
-
-            topRow.addView(infoCol)
-            topRow.addView(toggleBtn)
-            topRow.addView(gearBtn)
-            topRow.addView(closeBtn)
-            container.addView(topRow)
-
-            val drawer = LinearLayout(this@HoneyMacroAccessibilityService).apply {
-                orientation = LinearLayout.VERTICAL
-                visibility = View.GONE
-                setPadding(0, 14, 0, 0)
-            }
-
-            fun makeDrawerBtn(title: String, textColor: Int, bgHex: String, onClick: () -> Unit): Button {
-                return Button(this@HoneyMacroAccessibilityService).apply {
-                    text = title
-                    setTextColor(textColor)
-                    textSize = 11f
-                    background = GradientDrawable().apply {
-                        setColor(Color.parseColor(bgHex))
-                        cornerRadius = 20f
-                        setStroke(2, bronzeStroke)
-                    }
-                    setOnClickListener { onClick() }
-                }
-            }
-
-            drawer.addView(makeDrawerBtn("Convert at Hive", honeyText, "#22CD7F32") {
-                MacroEngine.triggerManualConvert(this@HoneyMacroAccessibilityService)
-            })
-            drawer.addView(makeDrawerBtn("4x Mega Boost", honeyText, "#22CD7F32") {
-                MacroEngine.triggerMegaBoostRotation()
-            })
-            drawer.addView(makeDrawerBtn("Cycle Field", cyanText, "#18CD7F32") {
-                MacroEngine.cycleActiveField()
-            })
-            drawer.addView(makeDrawerBtn("Reset Field Drift", mutedText, "#18CD7F32") {
-                MacroEngine.triggerManualDriftReset()
-            })
-            drawer.addView(makeDrawerBtn("Stop Macro", Color.parseColor("#FFFFB4A2"), "#26B0422E") {
-                MacroEngine.stop(this@HoneyMacroAccessibilityService)
-                removeFloatingOverlay()
-            })
-            drawer.addView(makeDrawerBtn("Open Honey Macro", honeyText, "#24CD7F32") {
-                val intent = Intent(this@HoneyMacroAccessibilityService, MainActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                }
-                startActivity(intent)
-            })
-
-            container.addView(drawer)
-            settingsDrawer = drawer
+            val lifecycleOwner = ServiceOverlayLifecycleOwner().apply { start() }
+            overlayLifecycleOwner = lifecycleOwner
 
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.WRAP_CONTENT,
@@ -321,13 +336,161 @@ class HoneyMacroAccessibilityService : AccessibilityService() {
                 y = 96
             }
 
+            val composeView = ComposeView(this@HoneyMacroAccessibilityService).apply {
+                setViewTreeLifecycleOwner(lifecycleOwner)
+                setViewTreeViewModelStoreOwner(lifecycleOwner)
+                setViewTreeSavedStateRegistryOwner(lifecycleOwner)
+                setContent {
+                    HoneyMacroTheme {
+                        val runtimeState by MacroEngine.state.collectAsState()
+                        val activeProfile by MacroEngine.activeProfileFlow.collectAsState()
+                        val afkPreferences by MacroEngine.afkPrefsFlow.collectAsState()
+                        val corner by overlayCornerState.collectAsState()
+                        val expanded by overlayExpandedState.collectAsState()
+
+                        Box(
+                            modifier = Modifier
+                                .padding(4.dp)
+                                .pointerInput(corner, expanded) {
+                                    if (!expanded) {
+                                        detectDragGestures(
+                                            onDragEnd = {
+                                                val curParams = overlayParams ?: return@detectDragGestures
+                                                val dm = resources.displayMetrics
+                                                val isEnd = (curParams.gravity and Gravity.END) == Gravity.END
+                                                val isBottom = (curParams.gravity and Gravity.BOTTOM) == Gravity.BOTTOM
+                                                val viewW = this@apply.width.coerceAtLeast(120)
+                                                val viewH = this@apply.height.coerceAtLeast(64)
+                                                val centerX = if (isEnd) dm.widthPixels - curParams.x - viewW / 2f else curParams.x + viewW / 2f
+                                                val centerY = if (isBottom) dm.heightPixels - curParams.y - viewH / 2f else curParams.y + viewH / 2f
+                                                val snapLeft = centerX < dm.widthPixels * 0.5f
+                                                val snapTop = centerY < dm.heightPixels * 0.5f
+                                                val snappedCorner = when {
+                                                    snapTop && snapLeft -> FloatingCorner.TOP_LEFT
+                                                    snapTop && !snapLeft -> FloatingCorner.TOP_RIGHT
+                                                    !snapTop && snapLeft -> FloatingCorner.BOTTOM_LEFT
+                                                    else -> FloatingCorner.BOTTOM_RIGHT
+                                                }
+                                                overlayCornerState.value = snappedCorner
+                                                curParams.gravity = snappedCorner.gravity
+                                                curParams.x = 24
+                                                curParams.y = 96
+                                                try {
+                                                    windowManager?.updateViewLayout(this@apply, curParams)
+                                                } catch (_: Exception) {
+                                                }
+                                                MacroEngine.onOverlaySelectCornerGravity?.invoke(snappedCorner.gravity)
+                                            },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                val curParams = overlayParams ?: return@detectDragGestures
+                                                val isEnd = (curParams.gravity and Gravity.END) == Gravity.END
+                                                val isBottom = (curParams.gravity and Gravity.BOTTOM) == Gravity.BOTTOM
+                                                curParams.x = (if (isEnd) curParams.x - dragAmount.x.toInt() else curParams.x + dragAmount.x.toInt()).coerceAtLeast(0)
+                                                curParams.y = (if (isBottom) curParams.y - dragAmount.y.toInt() else curParams.y + dragAmount.y.toInt()).coerceAtLeast(0)
+                                                try {
+                                                    windowManager?.updateViewLayout(this@apply, curParams)
+                                                } catch (_: Exception) {
+                                                }
+                                            }
+                                        )
+                                    }
+                                }
+                        ) {
+                            FloatingMacroTabContent(
+                                tabState = FloatingTabState(
+                                    visible = true,
+                                    expanded = expanded,
+                                    corner = corner
+                                ),
+                                runtimeState = runtimeState,
+                                activeProfile = activeProfile,
+                                afkPreferences = afkPreferences,
+                                onTogglePauseResume = {
+                                    MacroEngine.toggleStartOrPause(this@HoneyMacroAccessibilityService)
+                                },
+                                onStopMacro = {
+                                    MacroEngine.stop(
+                                        this@HoneyMacroAccessibilityService,
+                                        saveSession = afkPreferences.autoSaveSessionOnStop
+                                    )
+                                },
+                                onToggleExpanded = { nextExpanded ->
+                                    overlayExpandedState.value = nextExpanded
+                                },
+                                onSelectCorner = { nextCorner ->
+                                    overlayCornerState.value = nextCorner
+                                    overlayParams?.let { curParams ->
+                                        curParams.gravity = nextCorner.gravity
+                                        curParams.x = 24
+                                        curParams.y = 96
+                                        try {
+                                            windowManager?.updateViewLayout(this@apply, curParams)
+                                        } catch (_: Exception) {
+                                        }
+                                    }
+                                    MacroEngine.onOverlaySelectCornerGravity?.invoke(nextCorner.gravity)
+                                },
+                                onUpdateProfile = { updated ->
+                                    MacroEngine.updateProfileFromOverlay(updated)
+                                },
+                                onSelectField = { field ->
+                                    MacroEngine.updateProfileFromOverlay(activeProfile.copy(targetField = field))
+                                },
+                                onTriggerMegaBoost = { MacroEngine.triggerMegaBoostRotation() },
+                                onResetDrift = { MacroEngine.triggerManualDriftReset() },
+                                onTestReconnect = {
+                                    MacroEngine.simulateDisconnectAndRecover(this@HoneyMacroAccessibilityService)
+                                },
+                                onTriggerConvert = {
+                                    MacroEngine.triggerManualConvert(this@HoneyMacroAccessibilityService)
+                                },
+                                onOpenCalibration = {
+                                    overlayExpandedState.value = false
+                                    MacroEngine.pendingOpenRoute.value = "calibration"
+                                    val intent = Intent(this@HoneyMacroAccessibilityService, MainActivity::class.java).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                    }
+                                    startActivity(intent)
+                                },
+                                onToggleOledDimmer = { enabled ->
+                                    MacroEngine.updatePreferencesFromOverlay { it.copy(oledNightDimmer = enabled) }
+                                },
+                                onOpenFullSettings = {
+                                    overlayExpandedState.value = false
+                                    MacroEngine.pendingOpenRoute.value = "automation"
+                                    val intent = Intent(this@HoneyMacroAccessibilityService, MainActivity::class.java).apply {
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                                    }
+                                    startActivity(intent)
+                                },
+                                onHideTab = {
+                                    overlayExpandedState.value = false
+                                    removeFloatingOverlay()
+                                    MacroEngine.onOverlayHideTab?.invoke()
+                                },
+                                onToggleVision = {
+                                    if (runtimeState.visionProjectionActive) {
+                                        stopAccessibilityVisionLoop()
+                                        HoneyVisionProjectionService.stop(this@HoneyMacroAccessibilityService)
+                                    } else {
+                                        startAccessibilityVisionLoop()
+                                    }
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
             try {
-                wm.addView(container, params)
-                overlayRoot = container
+                wm.addView(composeView, params)
+                overlayRoot = composeView
                 overlayParams = params
                 _overlayShowingFlow.value = true
-            } catch (_: Exception) {
-                // Ignore if window manager rejects overlay in headless environment
+            } catch (_: Throwable) {
+                lifecycleOwner.destroy()
+                overlayLifecycleOwner = null
             }
         }
     }
@@ -342,13 +505,105 @@ class HoneyMacroAccessibilityService : AccessibilityService() {
             } catch (_: Exception) {
             }
         }
+        overlayLifecycleOwner?.destroy()
+        overlayLifecycleOwner = null
         overlayRoot = null
         overlayParams = null
-        statusText = null
-        bagText = null
-        pauseBtn = null
-        settingsDrawer = null
+        overlayExpandedState.value = false
         _overlayShowingFlow.value = false
+    }
+
+    private fun showOledDimmerOverRoblox() {
+        val wm = windowManager ?: return
+        if (oledBlackoutView != null) return
+
+        val blackout = View(this).apply {
+            setBackgroundColor(Color.argb(236, 6, 4, 3))
+        }
+        val blackoutParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        )
+
+        val owner = ServiceOverlayLifecycleOwner().apply { start() }
+        val wakeCompose = ComposeView(this).apply {
+            setViewTreeLifecycleOwner(owner)
+            setViewTreeViewModelStoreOwner(owner)
+            setViewTreeSavedStateRegistryOwner(owner)
+            setContent {
+                HoneyMacroTheme {
+                    val runtime by MacroEngine.state.collectAsState()
+                    androidx.compose.material3.Surface(
+                        onClick = {
+                            MacroEngine.updatePreferencesFromOverlay { it.copy(oledNightDimmer = false) }
+                        },
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                        color = EspressoCard.copy(alpha = 0.86f),
+                        border = androidx.compose.foundation.BorderStroke(1.5.dp, BronzeOutlineBrush)
+                    ) {
+                        androidx.compose.foundation.layout.Column(
+                            horizontalAlignment = androidx.compose.ui.Alignment.CenterHorizontally,
+                            modifier = Modifier.padding(horizontal = 22.dp, vertical = 14.dp)
+                        ) {
+                            androidx.compose.material3.Text(
+                                text = "OLED AFK DIMMER OVER ROBLOX",
+                                style = androidx.compose.material3.MaterialTheme.typography.titleSmall,
+                                color = HoneyGlow
+                            )
+                            androidx.compose.material3.Text(
+                                text = "${MacroEngine.formatDuration(runtime.elapsedSeconds)} • ${runtime.activeField} • Bag ${runtime.bagFillPercent}% • Tap to Wake",
+                                style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
+                                color = CreamSecondary
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        val wakeParams = WindowManager.LayoutParams(
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.CENTER
+        }
+
+        try {
+            wm.addView(blackout, blackoutParams)
+            oledBlackoutView = blackout
+            wm.addView(wakeCompose, wakeParams)
+            oledWakePillView = wakeCompose
+            oledWakeLifecycleOwner = owner
+            // Keep Floating Tab accessible above the blackout shield if active
+            if (overlayRoot != null) {
+                val savedCorner = overlayCornerState.value.gravity
+                removeFloatingOverlay()
+                showFloatingTab(savedCorner)
+            }
+        } catch (_: Throwable) {
+            owner.destroy()
+            removeOledDimmerOverRoblox()
+        }
+    }
+
+    private fun removeOledDimmerOverRoblox() {
+        oledBlackoutView?.let { v ->
+            try { windowManager?.removeView(v) } catch (_: Exception) {}
+        }
+        oledBlackoutView = null
+        oledWakePillView?.let { v ->
+            try { windowManager?.removeView(v) } catch (_: Exception) {}
+        }
+        oledWakePillView = null
+        oledWakeLifecycleOwner?.destroy()
+        oledWakeLifecycleOwner = null
     }
 
     fun tapCalibratedPoint(point: ScreenPoint, jitterPx: Float = 12f) {
@@ -430,6 +685,30 @@ class HoneyMacroAccessibilityService : AccessibilityService() {
 
     fun dispatchJumpTap() {
         tapCalibratedPoint(calibration.jumpButton, jitterPx = 8f)
+    }
+
+    fun dispatchDoubleJumpGlider() {
+        serviceScope.launch {
+            tapCalibratedPoint(calibration.jumpButton, jitterPx = 6f)
+            delay(175L)
+            tapCalibratedPoint(calibration.jumpButton, jitterPx = 6f)
+        }
+    }
+
+    fun dispatchQuestDialogAdvance(taps: Int = 5) {
+        serviceScope.launch {
+            val play = calibration.playAreaRegion
+            val dialogPt = ScreenPoint(
+                x = (play.x + play.width * 0.5f).coerceIn(0.20f, 0.80f),
+                y = (play.y + play.height * 0.62f).coerceIn(0.25f, 0.85f)
+            )
+            tapCalibratedPoint(calibration.convertButton, jitterPx = 6f)
+            delay(280L)
+            repeat(taps.coerceIn(1, 8)) {
+                tapCalibratedPoint(dialogPt, jitterPx = 10f)
+                delay(240L)
+            }
+        }
     }
 
     fun dispatchSprinklerPlace() {
@@ -533,6 +812,13 @@ class HoneyMacroAccessibilityService : AccessibilityService() {
         val steps = BssPathEngine.sproutOrbitalSweepSteps()
         val step = steps[stepIndex % steps.size]
         val dur = (step.durationMs * speedScale).toLong().coerceIn(220L, 1200L)
+        holdJoystickWalk(angleDeg = step.angleDeg, durationMs = dur, useBezier = true, includeDigTap = true)
+    }
+
+    fun dispatchCoconutCatchStep(stepIndex: Int, speedScale: Float = 1.0f) {
+        val steps = BssPathEngine.coconutCatchSteps()
+        val step = steps[stepIndex % steps.size]
+        val dur = (step.durationMs * speedScale).toLong().coerceIn(200L, 800L)
         holdJoystickWalk(angleDeg = step.angleDeg, durationMs = dur, useBezier = true, includeDigTap = true)
     }
 

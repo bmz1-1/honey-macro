@@ -209,4 +209,122 @@ class ExampleUnitTest {
       com.example.engine.BssPathEngine.customRoutes = previous
     }
   }
+
+  @Test
+  fun perFieldOverrides_roundtripsPatternAndMinutes() {
+    val input = mapOf(
+      "Pine Tree Forest" to com.example.model.FieldGatherOverride(
+        field = "Pine Tree Forest",
+        pattern = "BOWTIE_DRIFT",
+        minutes = 20L
+      ),
+      "Pepper Patch" to com.example.model.FieldGatherOverride(
+        field = "Pepper Patch",
+        pattern = "DIAMOND_SWEEP",
+        minutes = null
+      )
+    )
+    val encoded = com.example.model.MacroCatalog.formatPerFieldOverrides(input)
+    val decoded = com.example.model.MacroCatalog.parsePerFieldOverrides(encoded)
+
+    assertEquals(2, decoded.size)
+    assertEquals("BOWTIE_DRIFT", decoded["Pine Tree Forest"]?.pattern)
+    assertEquals(20L, decoded["Pine Tree Forest"]?.minutes)
+    assertEquals("DIAMOND_SWEEP", decoded["Pepper Patch"]?.pattern)
+    assertNull(decoded["Pepper Patch"]?.minutes)
+  }
+
+  @Test
+  fun roboChallengeScriptCommand_parsesRoundsArgument() {
+    val parsed = MacroScriptParser.parse(
+      """
+      MOVE_TO FIELD=RoboBear
+      ROBO_CHALLENGE ROUNDS=12
+      """.trimIndent()
+    )
+    assertTrue("Expected valid script, errors=${parsed.errors}", parsed.isValid)
+    assertEquals(2, parsed.steps.size)
+    assertEquals("ROBO_CHALLENGE", parsed.steps[1].command)
+    assertEquals("12", parsed.steps[1].args["ROUNDS"])
+  }
+
+  @Test
+  fun roboChallengePath_andObjectiveLabelsAreDefined() {
+    val path = com.example.engine.BssPathEngine.hiveToObjectivePath("robo_challenge")
+    assertTrue("Expected Robo Bear path steps", path.isNotEmpty())
+    val combat = com.example.engine.BssPathEngine.roboBearCombatSteps()
+    assertTrue("Expected Robo Bear combat steps", combat.isNotEmpty())
+    assertEquals("Robo Challenge", com.example.engine.MacroEngine.friendlyObjectiveLabel("robo_challenge"))
+    assertEquals("Mondo Chick", com.example.engine.MacroEngine.friendlyObjectiveLabel("mondo"))
+  }
+
+  @Test
+  fun parseBssHoneyCounter_handlesMultilineCommaAndCompactSuffixes() {
+    assertEquals(
+      12_450_890L,
+      com.example.engine.ScreenVisionEngine.parseBssHoneyCounter("12,450,890\n+5.2K")
+    )
+    assertEquals(
+      12_450_890L,
+      com.example.engine.ScreenVisionEngine.parseBssHoneyCounter("x2\n12,450,890")
+    )
+    assertEquals(
+      1_450_000_000_000_000L,
+      com.example.engine.ScreenVisionEngine.parseBssHoneyCounter("1.45 Qa")
+    )
+    assertEquals(
+      48_200_000_000L,
+      com.example.engine.ScreenVisionEngine.parseBssHoneyCounter("48.2B")
+    )
+    val qaFrac = com.example.engine.ScreenVisionEngine.parseBackpackFraction("1.2Qa / 2.4Qa")
+    assertNotNull(qaFrac)
+    assertEquals(50, qaFrac!!.second)
+  }
+
+  @Test
+  fun worldPersistedSettings_encodesAndDecodesHotbarAndPlanters() {
+    val rules = listOf(
+      com.example.model.HotbarItemRule(
+        slot = 2,
+        itemName = "Micro-Converter",
+        triggerMode = com.example.model.HotbarTriggerMode.ON_BAG_THRESHOLD,
+        intervalSeconds = 120,
+        remainingSeconds = 120L,
+        enabled = true
+      ),
+      com.example.model.HotbarItemRule(
+        slot = 4,
+        itemName = "Super Smoothie",
+        triggerMode = com.example.model.HotbarTriggerMode.ON_TIMER,
+        intervalSeconds = 900,
+        remainingSeconds = 900L,
+        enabled = false
+      )
+    )
+    val planters = listOf(
+      com.example.model.PlanterSlot(
+        slotIndex = 1,
+        planterType = "Petal Planter",
+        field = "Pepper Patch",
+        nectarType = "Invigorating",
+        growthMinutesTotal = 180,
+        remainingSeconds = 10_800L,
+        autoHarvestAndReplant = false
+      )
+    )
+
+    val encodedHotbar = com.example.data.WorldPersistedSettings.encodeHotbarRules(rules)
+    val decodedHotbar = com.example.data.WorldPersistedSettings.decodeHotbarRules(encodedHotbar)
+    assertNotNull(decodedHotbar)
+    assertEquals("Super Smoothie", decodedHotbar!!.first { it.slot == 4 }.itemName)
+    assertEquals(900, decodedHotbar.first { it.slot == 4 }.intervalSeconds)
+    assertFalse(decodedHotbar.first { it.slot == 4 }.enabled)
+
+    val encodedPlanters = com.example.data.WorldPersistedSettings.encodePlanters(planters)
+    val decodedPlanters = com.example.data.WorldPersistedSettings.decodePlanters(encodedPlanters)
+    assertNotNull(decodedPlanters)
+    assertEquals("Petal Planter", decodedPlanters!!.first { it.slotIndex == 1 }.planterType)
+    assertEquals("Pepper Patch", decodedPlanters.first { it.slotIndex == 1 }.field)
+    assertFalse(decodedPlanters.first { it.slotIndex == 1 }.autoHarvestAndReplant)
+  }
 }

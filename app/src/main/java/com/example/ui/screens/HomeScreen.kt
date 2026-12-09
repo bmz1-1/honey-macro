@@ -1,12 +1,22 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,37 +31,60 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CenterFocusStrong
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Checklist
+import androidx.compose.material.icons.rounded.ClearAll
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.MyLocation
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.RadioButtonUnchecked
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RocketLaunch
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.R
 import com.example.engine.MacroEngine
 import com.example.model.AfkPreferences
 import com.example.ui.FloatingTabState
@@ -64,6 +97,9 @@ import com.example.ui.components.BronzeChipButton
 import com.example.ui.components.BronzeOutlinedButton
 import com.example.ui.components.BronzePanelCard
 import com.example.ui.components.BronzePrimaryButton
+import com.example.model.MacroCatalog
+import com.example.ui.components.HomePerformanceGraphsCard
+import com.example.ui.components.MonoStatChip
 import com.example.ui.components.StatusPillBadge
 import com.example.ui.theme.BronzeBright
 import com.example.ui.theme.BronzeDark
@@ -86,6 +122,7 @@ import com.example.ui.theme.JetBrainsMonoFamily
 import com.example.ui.theme.VioletScript
 import java.util.Locale
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     runtimeState: MacroRuntimeState,
@@ -112,6 +149,9 @@ fun HomeScreen(
     onNavigateToAutomation: () -> Unit,
     onNavigateToAnalytics: () -> Unit,
     onClearLogs: () -> Unit,
+    onSkipQueuedObjective: () -> Unit = {},
+    onClearQueuedObjectives: () -> Unit = {},
+    isCalibrationConfigured: Boolean = true,
     modifier: Modifier = Modifier
 ) {
     val haptics = LocalHapticFeedback.current
@@ -120,6 +160,22 @@ fun HomeScreen(
             haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         }
     }
+    val overlayArmed = systemOverlayActive || afkPreferences.floatingTapEnabled
+    val allSystemsArmed = runtimeState.accessibilityConnected &&
+        runtimeState.visionProjectionActive &&
+        overlayArmed &&
+        isCalibrationConfigured
+    var checklistExpanded by remember(allSystemsArmed) { mutableStateOf(!allSystemsArmed) }
+    var graphsExpanded by remember(runtimeState.status) {
+        mutableStateOf(runtimeState.status != MacroStatus.IDLE || runtimeState.honeyEarned > 0L)
+    }
+    var showLogViewerDialog by remember { mutableStateOf(false) }
+    var showHiveAdvisorDialog by remember { mutableStateOf(false) }
+    var showBatteryEstimatorDialog by remember { mutableStateOf(false) }
+    var showSetupInstructionsDialog by remember { mutableStateOf(false) }
+
+    val buildGuide = MacroCatalog.hiveBuildGuide(activeProfile)
+
     val isPausedOrIdle = runtimeState.status == MacroStatus.PAUSED || runtimeState.status == MacroStatus.IDLE
     val statusAccent = when (runtimeState.status) {
         MacroStatus.RUNNING -> EmeraldSafe
@@ -137,60 +193,129 @@ fun HomeScreen(
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
-        // 1. Sleek Hero Control Card
+        // 1. Sleek Hero Control Card with Subtle Honeycomb Circuit Backdrop
         item {
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(22.dp),
                 color = EspressoCard,
-                border = BorderStroke(1.dp, BronzeDark.copy(alpha = 0.7f)),
+                border = BorderStroke(1.25.dp, BronzeOutlineBrush),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(
-                    modifier = Modifier.padding(22.dp),
-                    verticalArrangement = Arrangement.spacedBy(18.dp)
-                ) {
-                    // Header Status & Field
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        modifier = Modifier.fillMaxWidth()
+                Box(modifier = Modifier.fillMaxWidth()) {
+                    Image(
+                        painter = painterResource(R.drawable.img_honey_hero_banner),
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        alpha = 0.24f,
+                        modifier = Modifier.matchParentSize()
+                    )
+                    Box(
+                        modifier = Modifier
+                            .matchParentSize()
+                            .background(
+                                Brush.verticalGradient(
+                                    colors = listOf(
+                                        EspressoCard.copy(alpha = 0.42f),
+                                        EspressoCard.copy(alpha = 0.90f),
+                                        EspressoCard
+                                    )
+                                )
+                            )
+                    )
+                    Column(
+                        modifier = Modifier.padding(22.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        StatusPillBadge(
-                            text = runtimeState.status.label.uppercase(),
-                            accentColor = statusAccent
-                        )
-
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = BronzeSubtleBg,
-                            border = BorderStroke(1.dp, BronzeDark)
+                        // Header Status & Field
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
+                            StatusPillBadge(
+                                text = runtimeState.status.label.uppercase(),
+                                accentColor = statusAccent
+                            )
+
+                            Surface(
+                                shape = RoundedCornerShape(8.dp),
+                                color = BronzeSubtleBg.copy(alpha = 0.9f),
+                                border = BorderStroke(1.dp, BronzeDark)
+                            ) {
+                                Text(
+                                    text = runtimeState.activeField.ifBlank { activeProfile.targetField },
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = HoneyGlow,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                )
+                            }
+                        }
+
+                        // Profile Title & Action Status
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(
-                                text = runtimeState.activeField.ifBlank { activeProfile.targetField },
-                                style = MaterialTheme.typography.labelSmall,
-                                color = HoneyGlow,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                text = activeProfile.name,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = CreamPrimary
+                            )
+                            Text(
+                                text = runtimeState.currentActionLabel.ifBlank { "Ready to run" },
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = CreamSecondary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                    }
 
-                    // Profile Title & Action Status
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = activeProfile.name,
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold,
-                            color = CreamPrimary
-                        )
-                        Text(
-                            text = runtimeState.currentActionLabel.ifBlank { "Ready to run" },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = CreamSecondary,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                        // Live Active Event & Boost Signal Strip
+                        val hasLiveSignals = runtimeState.boostRotationActive ||
+                            runtimeState.activeBoostOcrLabel.isNotBlank() ||
+                            runtimeState.windyBeeDetected ||
+                            runtimeState.sproutOrPuffDetected ||
+                            runtimeState.stickerSpottedLabel.isNotBlank() ||
+                            runtimeState.nightHuntActive ||
+                            runtimeState.stumpSnailActive
+                        if (hasLiveSignals) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                            ) {
+                                if (runtimeState.boostRotationActive) {
+                                    StatusPillBadge(
+                                        text = "4x BOOST ${MacroEngine.formatDuration(runtimeState.boostRemainingSeconds)}",
+                                        accentColor = HoneyGlow
+                                    )
+                                }
+                                if (runtimeState.activeBoostOcrLabel.isNotBlank()) {
+                                    StatusPillBadge(
+                                        text = runtimeState.activeBoostOcrLabel.uppercase(),
+                                        accentColor = EmeraldSafe
+                                    )
+                                }
+                                if (runtimeState.windyBeeDetected) {
+                                    StatusPillBadge(text = "WINDY BEE", accentColor = CyanDrift)
+                                }
+                                if (runtimeState.sproutOrPuffDetected) {
+                                    StatusPillBadge(
+                                        text = runtimeState.rareEventLabel.ifBlank { "RARE SPAWN" }.uppercase(),
+                                        accentColor = VioletScript
+                                    )
+                                }
+                                if (runtimeState.stickerSpottedLabel.isNotBlank()) {
+                                    StatusPillBadge(text = runtimeState.stickerSpottedLabel, accentColor = HoneyGold)
+                                }
+                                if (runtimeState.nightHuntActive) {
+                                    StatusPillBadge(text = "NIGHT HUNT", accentColor = VioletScript)
+                                }
+                                if (runtimeState.stumpSnailActive) {
+                                    StatusPillBadge(text = "STUMP SNAIL", accentColor = EmeraldSafe)
+                                }
+                            }
+                        }
 
                     // Primary Start / Stop Controls
                     Row(
@@ -272,73 +397,80 @@ fun HomeScreen(
                         )
                     }
 
-                    // Compact Pre-Flight Readiness Row (Touch Service, Screen Vision, Safety Score)
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        val accReady = runtimeState.accessibilityConnected
-                        Surface(
-                            onClick = { if (!accReady) onOpenAccessibilitySettings() },
-                            shape = RoundedCornerShape(10.dp),
-                            color = EspressoDeepest,
-                            border = BorderStroke(
-                                1.dp,
-                                if (accReady) EmeraldSafe.copy(alpha = 0.6f) else CoralAlert.copy(alpha = 0.8f)
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_readiness_touch")
+                        // Compact Pre-Flight Readiness Row (Touch Service, Screen Vision, Safety Score)
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Text(
-                                text = if (accReady) "Touch: Ready" else "Enable Touch",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (accReady) EmeraldSafe else CoralAlert,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                            )
-                        }
+                            val accReady = runtimeState.accessibilityConnected
+                            Surface(
+                                onClick = { if (!accReady) onOpenAccessibilitySettings() },
+                                shape = RoundedCornerShape(10.dp),
+                                color = EspressoDeepest.copy(alpha = 0.9f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (accReady) EmeraldSafe.copy(alpha = 0.6f) else CoralAlert.copy(alpha = 0.8f)
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("home_readiness_touch")
+                            ) {
+                                Text(
+                                    text = if (accReady) "Touch: Ready" else "Enable Touch",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (accReady) EmeraldSafe else CoralAlert,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)
+                                )
+                            }
 
-                        Surface(
-                            onClick = onToggleVision,
-                            shape = RoundedCornerShape(10.dp),
-                            color = EspressoDeepest,
-                            border = BorderStroke(
-                                1.dp,
-                                if (runtimeState.visionProjectionActive) CyanDrift.copy(alpha = 0.7f) else BronzeDark
-                            ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("home_readiness_vision")
-                        ) {
-                            Text(
-                                text = if (runtimeState.visionProjectionActive) "OCR: Live" else "OCR: Standby",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = if (runtimeState.visionProjectionActive) CyanDrift else CreamMuted,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                            )
-                        }
+                            Surface(
+                                onClick = onToggleVision,
+                                shape = RoundedCornerShape(10.dp),
+                                color = EspressoDeepest.copy(alpha = 0.9f),
+                                border = BorderStroke(
+                                    1.dp,
+                                    if (runtimeState.visionProjectionActive) CyanDrift.copy(alpha = 0.7f) else BronzeDark
+                                ),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("home_readiness_vision")
+                            ) {
+                                Text(
+                                    text = if (runtimeState.visionProjectionActive) "OCR: Live" else "OCR: Standby",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = if (runtimeState.visionProjectionActive) CyanDrift else CreamMuted,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)
+                                )
+                            }
 
-                        Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = EspressoDeepest,
-                            border = BorderStroke(1.dp, BronzeDark),
-                            modifier = Modifier.weight(0.95f)
-                        ) {
-                            Text(
-                                text = "Shield ${runtimeState.antiBanSafetyScore}%",
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                color = HoneyGold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp)
-                            )
+                            Surface(
+                                onClick = onNavigateToAutomation,
+                                shape = RoundedCornerShape(10.dp),
+                                color = EspressoDeepest.copy(alpha = 0.9f),
+                                border = BorderStroke(1.dp, BronzeDark),
+                                modifier = Modifier
+                                    .weight(0.95f)
+                                    .minimumInteractiveComponentSize()
+                                    .testTag("home_readiness_shield")
+                            ) {
+                                Text(
+                                    text = "Shield ${runtimeState.antiBanSafetyScore}%",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = HoneyGold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp)
+                                )
+                            }
                         }
                     }
                 }
@@ -418,6 +550,267 @@ fun HomeScreen(
                             .height(6.dp)
                             .clip(RoundedCornerShape(50))
                     )
+                }
+            }
+        }
+
+        // 2b. Interactive Pre-Flight Setup Checklist Card
+        item {
+            val readyCount = listOf(
+                runtimeState.accessibilityConnected,
+                runtimeState.visionProjectionActive,
+                overlayArmed,
+                isCalibrationConfigured
+            ).count { it }
+
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = EspressoSurface,
+                border = BorderStroke(
+                    1.dp,
+                    if (allSystemsArmed) EmeraldSafe.copy(alpha = 0.45f) else HoneyGold.copy(alpha = 0.65f)
+                ),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .minimumInteractiveComponentSize()
+                            .clickable { checklistExpanded = !checklistExpanded }
+                            .testTag("home_preflight_toggle")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Checklist,
+                                contentDescription = "Pre-flight setup checklist",
+                                tint = if (allSystemsArmed) EmeraldSafe else HoneyGlow,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "PRE-FLIGHT CHECKLIST",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = BronzeBright,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            StatusPillBadge(
+                                text = if (allSystemsArmed) "ALL ARMED ($readyCount/4)" else "$readyCount/4 READY",
+                                accentColor = if (allSystemsArmed) EmeraldSafe else HoneyGold
+                            )
+                            Icon(
+                                imageVector = if (checklistExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                contentDescription = if (checklistExpanded) "Collapse checklist" else "Expand checklist",
+                                tint = CreamMuted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+
+                    AnimatedVisibility(
+                        visible = checklistExpanded,
+                        enter = expandVertically(spring()) + fadeIn(),
+                        exit = shrinkVertically() + fadeOut()
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PreflightCheckRow(
+                                label = "Accessibility Touch Service",
+                                ready = runtimeState.accessibilityConnected,
+                                actionLabel = "Enable",
+                                onAction = onOpenAccessibilitySettings,
+                                testTag = "preflight_accessibility_action"
+                            )
+                            PreflightCheckRow(
+                                label = "Screen Vision OCR Reader",
+                                ready = runtimeState.visionProjectionActive,
+                                actionLabel = "Activate",
+                                onAction = onToggleVision,
+                                testTag = "preflight_vision_action"
+                            )
+                            PreflightCheckRow(
+                                label = "Roblox Floating Control HUD",
+                                ready = overlayArmed,
+                                actionLabel = "Enable HUD",
+                                onAction = onToggleSystemOverlay,
+                                testTag = "preflight_overlay_action"
+                            )
+                            PreflightCheckRow(
+                                label = "Touch & HUD Calibration",
+                                ready = isCalibrationConfigured,
+                                actionLabel = "Calibrate",
+                                onAction = onOpenCalibration,
+                                testTag = "preflight_calibration_action"
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            BronzeOutlinedButton(
+                                onClick = { showSetupInstructionsDialog = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("home_setup_instructions_button")
+                            ) {
+                                Text("How to Activate Settings & Setup Guide", style = MaterialTheme.typography.labelMedium)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2bb. AI Hive Advisor & Battery Endurance Card
+        item {
+            Surface(
+                shape = RoundedCornerShape(18.dp),
+                color = EspressoSurface,
+                border = BorderStroke(1.dp, CyanDrift.copy(alpha = 0.45f)),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column {
+                            Text(
+                                text = "HIVE OPTIMIZER & BATTERY ENDURANCE",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CyanDrift,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = buildGuide.buildLabel,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = CreamPrimary
+                            )
+                        }
+                        StatusPillBadge(
+                            text = "SHIELD ${runtimeState.antiBanSafetyScore}%",
+                            accentColor = EmeraldSafe
+                        )
+                    }
+
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        BronzeOutlinedButton(
+                            onClick = { showHiveAdvisorDialog = true },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_hive_advisor_button")
+                        ) {
+                            Icon(imageVector = Icons.Rounded.Tune, contentDescription = null, tint = HoneyGlow, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Bee Loadout Advisor", style = MaterialTheme.typography.labelSmall)
+                        }
+                        BronzeOutlinedButton(
+                            onClick = { showBatteryEstimatorDialog = true },
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("home_battery_estimator_button")
+                        ) {
+                            Icon(imageVector = Icons.Rounded.Bolt, contentDescription = null, tint = CyanDrift, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("AFK Battery Est.", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
+
+        // 2c. Up Next Queued Objectives Strip
+        if (runtimeState.queuedObjectives.isNotEmpty()) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = EspressoCard,
+                    border = BorderStroke(1.dp, CyanDrift.copy(alpha = 0.5f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                text = "UP NEXT (${runtimeState.queuedObjectives.size})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CyanDrift,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                BronzeOutlinedButton(
+                                    onClick = {
+                                        triggerHaptic()
+                                        onSkipQueuedObjective()
+                                    },
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.testTag("home_queue_skip_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.SkipNext,
+                                        contentDescription = "Skip next queued objective",
+                                        tint = HoneyGlow,
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(Modifier.width(3.dp))
+                                    Text("Skip", style = MaterialTheme.typography.labelSmall)
+                                }
+                                BronzeOutlinedButton(
+                                    onClick = {
+                                        triggerHaptic()
+                                        onClearQueuedObjectives()
+                                    },
+                                    contentColor = CoralAlert,
+                                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                                    modifier = Modifier.testTag("home_queue_clear_button")
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ClearAll,
+                                        contentDescription = "Clear queued objectives",
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Spacer(Modifier.width(3.dp))
+                                    Text("Clear", style = MaterialTheme.typography.labelSmall)
+                                }
+                            }
+                        }
+
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                        ) {
+                            runtimeState.queuedObjectives.forEachIndexed { idx, objectiveId ->
+                                StatusPillBadge(
+                                    text = "#${idx + 1} ${MacroEngine.friendlyObjectiveLabel(objectiveId)}",
+                                    accentColor = if (idx == 0) HoneyGlow else CyanDrift
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -576,6 +969,73 @@ fun HomeScreen(
             }
         }
 
+        // 4b. Live Telemetry & Performance Graphs (Collapsible)
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Surface(
+                    onClick = { graphsExpanded = !graphsExpanded },
+                    shape = RoundedCornerShape(14.dp),
+                    color = EspressoSurface,
+                    border = BorderStroke(1.dp, BronzeDark.copy(alpha = 0.6f)),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .minimumInteractiveComponentSize()
+                        .testTag("home_graphs_toggle")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.ShowChart,
+                                contentDescription = "Toggle live honey and bag graphs",
+                                tint = HoneyGlow,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "LIVE TELEMETRY & GRAPHS",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = BronzeBright,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            StatusPillBadge(
+                                text = "${MacroEngine.formatCompactNumber(runtimeState.honeyPerHour)}/h",
+                                accentColor = HoneyGlow
+                            )
+                            Icon(
+                                imageVector = if (graphsExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+                                contentDescription = if (graphsExpanded) "Hide live graphs" else "Show live graphs",
+                                tint = CreamMuted,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = graphsExpanded,
+                    enter = expandVertically(spring()) + fadeIn(),
+                    exit = shrinkVertically() + fadeOut()
+                ) {
+                    HomePerformanceGraphsCard(
+                        runtimeState = runtimeState,
+                        bagThresholdPercent = bagConvertThresholdPercent,
+                        onOpenAnalytics = onNavigateToAnalytics
+                    )
+                }
+            }
+        }
+
         // 5. Diagnostics Quick Actions (Anchor & Reconnect test)
         item {
             Row(
@@ -633,19 +1093,35 @@ fun HomeScreen(
                 )
 
                 if (runtimeState.logs.isNotEmpty()) {
-                    BronzeOutlinedButton(
-                        onClick = onClearLogs,
-                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-                        modifier = Modifier.testTag("home_clear_logs_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DeleteOutline,
-                            contentDescription = "Clear logs",
-                            tint = CreamMuted,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Spacer(Modifier.width(4.dp))
-                        Text("Clear", style = MaterialTheme.typography.labelSmall)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        BronzeOutlinedButton(
+                            onClick = { showLogViewerDialog = true },
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.testTag("home_view_all_logs_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.History,
+                                contentDescription = "View searchable activity logs",
+                                tint = CyanDrift,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("View All (${runtimeState.logs.size})", style = MaterialTheme.typography.labelSmall)
+                        }
+                        BronzeOutlinedButton(
+                            onClick = onClearLogs,
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+                            modifier = Modifier.testTag("home_clear_logs_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.DeleteOutline,
+                                contentDescription = "Clear logs",
+                                tint = CreamMuted,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text("Clear", style = MaterialTheme.typography.labelSmall)
+                        }
                     }
                 }
             }
@@ -690,7 +1166,7 @@ fun HomeScreen(
                             modifier = Modifier
                                 .size(6.dp)
                                 .clip(CircleShape)
-                                .background(HoneyGold)
+                                .background(logCategoryColor(entry.category))
                         )
                         Text(
                             text = entry.message,
@@ -705,6 +1181,353 @@ fun HomeScreen(
             }
         }
     }
+
+    if (showLogViewerDialog) {
+        ActivityLogViewerDialog(
+            logs = runtimeState.logs,
+            onClearLogs = onClearLogs,
+            onDismiss = { showLogViewerDialog = false }
+        )
+    }
+
+    if (showHiveAdvisorDialog) {
+        HiveAdvisorDialog(
+            buildGuide = buildGuide,
+            activeProfile = activeProfile,
+            onDismiss = { showHiveAdvisorDialog = false }
+        )
+    }
+
+    if (showBatteryEstimatorDialog) {
+        BatteryEstimatorDialog(
+            runtimeState = runtimeState,
+            afkPreferences = afkPreferences,
+            onDismiss = { showBatteryEstimatorDialog = false }
+        )
+    }
+
+    if (showSetupInstructionsDialog) {
+        SetupInstructionsDialog(
+            onOpenAccessibility = onOpenAccessibilitySettings,
+            onOpenVision = onToggleVision,
+            onOpenOverlay = onToggleSystemOverlay,
+            onOpenCalibration = onOpenCalibration,
+            onDismiss = { showSetupInstructionsDialog = false }
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun HiveAdvisorDialog(
+    buildGuide: MacroCatalog.HiveBuildGuide,
+    activeProfile: MacroProfile,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = EspressoCard,
+        title = {
+            Text(text = buildGuide.buildLabel, color = HoneyGlow, style = MaterialTheme.typography.titleLarge)
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                Text(text = buildGuide.summary, style = MaterialTheme.typography.bodyMedium, color = CreamPrimary)
+                Text(text = "Key Keepers & Mythics:", style = MaterialTheme.typography.labelSmall, color = BronzeBright, fontWeight = FontWeight.Bold)
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    buildGuide.keyKeepers.take(16).forEach { bee ->
+                        StatusPillBadge(text = bee, accentColor = HoneyGlow)
+                    }
+                }
+                Spacer(Modifier.height(4.dp))
+                Text(text = "Strategy Tip:", style = MaterialTheme.typography.labelSmall, color = CyanDrift, fontWeight = FontWeight.Bold)
+                Text(text = buildGuide.avoidTips, style = MaterialTheme.typography.bodySmall, color = CreamSecondary)
+            }
+        },
+        confirmButton = {
+            BronzePrimaryButton(onClick = onDismiss) {
+                Text("Got It")
+            }
+        }
+    )
+}
+
+@Composable
+private fun BatteryEstimatorDialog(
+    runtimeState: MacroRuntimeState,
+    afkPreferences: AfkPreferences,
+    onDismiss: () -> Unit
+) {
+    val goal = afkPreferences.honeyGoalAmount.coerceAtLeast(1L)
+    val remainingHoney = (goal - runtimeState.honeyEarned).coerceAtLeast(0L)
+    val rate = runtimeState.honeyPerHour.coerceAtLeast(1L)
+    val hoursToGoal = remainingHoney.toDouble() / rate.toDouble()
+    val batteryPct = runtimeState.batteryPercent.coerceIn(1, 100)
+    val estBatteryHours = (batteryPct * 0.12).coerceAtLeast(0.5)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = EspressoCard,
+        title = {
+            Text(text = "AFK Battery & Goal Estimator", color = CyanDrift, style = MaterialTheme.typography.titleLarge)
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                MonoStatChip(
+                    label = "Time to Honey Goal (${MacroEngine.formatCompactNumber(goal)})",
+                    value = if (runtimeState.honeyEarned >= goal) "Goal Reached!" else String.format(Locale.US, "%.1f hours", hoursToGoal),
+                    accent = HoneyGlow
+                )
+                MonoStatChip(
+                    label = "Estimated Battery Endurance",
+                    value = String.format(Locale.US, "%.1f hours remaining (%d%% bat)", estBatteryHours, batteryPct),
+                    accent = if (batteryPct <= 20) CoralAlert else EmeraldSafe
+                )
+                Text(
+                    text = "Tip: Enable Low Battery Guard & Thermal Protector in Settings to automatically pause the macro when battery drops below ${afkPreferences.minBatteryPercent}% or temp exceeds ${afkPreferences.maxTempCelsius.toInt()}°C.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CreamSecondary
+                )
+            }
+        },
+        confirmButton = {
+            BronzePrimaryButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
+}
+
+private fun logCategoryColor(category: LogCategory): Color = when (category) {
+    LogCategory.FARM -> HoneyGold
+    LogCategory.TOKEN -> HoneyGlow
+    LogCategory.QUEST -> VioletScript
+    LogCategory.DRIFT -> CyanDrift
+    LogCategory.RECONNECT -> CoralAlert
+    LogCategory.HIVE, LogCategory.GEAR -> EmeraldSafe
+    LogCategory.ANTIBAN -> BronzeBright
+    LogCategory.SCRIPT -> VioletScript
+    LogCategory.VISION -> CyanDrift
+    LogCategory.BOOST -> HoneyGlow
+    LogCategory.WEBHOOK -> EmeraldSafe
+}
+
+@Composable
+private fun PreflightCheckRow(
+    label: String,
+    ready: Boolean,
+    actionLabel: String,
+    onAction: () -> Unit,
+    testTag: String
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(EspressoDeepest.copy(alpha = 0.7f))
+            .padding(horizontal = 10.dp, vertical = 7.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.weight(1f)
+        ) {
+            Icon(
+                imageVector = if (ready) Icons.Rounded.CheckCircle else Icons.Rounded.RadioButtonUnchecked,
+                contentDescription = if (ready) "$label ready" else "$label needs setup",
+                tint = if (ready) EmeraldSafe else CoralAlert,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (ready) CreamPrimary else CreamSecondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        if (ready) {
+            Text(
+                text = "OK",
+                fontFamily = JetBrainsMonoFamily,
+                style = MaterialTheme.typography.labelSmall,
+                color = EmeraldSafe
+            )
+        } else {
+            BronzeOutlinedButton(
+                onClick = onAction,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                modifier = Modifier.testTag(testTag)
+            ) {
+                Text(actionLabel, style = MaterialTheme.typography.labelSmall, color = HoneyGlow)
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActivityLogViewerDialog(
+    logs: List<com.example.model.MacroLogEntry>,
+    onClearLogs: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    var searchQuery by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf<LogCategory?>(null) }
+
+    val filtered = remember(logs, searchQuery, selectedCategory) {
+        logs.filter { entry ->
+            val catOk = selectedCategory == null || entry.category == selectedCategory
+            val queryOk = searchQuery.isBlank() ||
+                entry.message.contains(searchQuery.trim(), ignoreCase = true) ||
+                entry.category.label.contains(searchQuery.trim(), ignoreCase = true)
+            catOk && queryOk
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = EspressoCard,
+        title = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    text = "Activity Log (${filtered.size}/${logs.size})",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = HoneyGlow
+                )
+                if (logs.isNotEmpty()) {
+                    BronzeOutlinedButton(
+                        onClick = onClearLogs,
+                        contentColor = CoralAlert,
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)
+                    ) {
+                        Text("Clear", style = MaterialTheme.typography.labelSmall)
+                    }
+                }
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it.take(60) },
+                    label = { Text("Search logs (e.g. Mondo, Robo, Quest)") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Rounded.Search,
+                            contentDescription = "Search activity logs",
+                            tint = HoneyGold
+                        )
+                    },
+                    singleLine = true,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = HoneyGold,
+                        unfocusedBorderColor = BronzePrimary,
+                        focusedLabelColor = HoneyGlow,
+                        unfocusedLabelColor = CreamSecondary,
+                        focusedTextColor = CreamPrimary,
+                        unfocusedTextColor = CreamPrimary
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("home_log_search_input")
+                )
+
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState())
+                ) {
+                    BronzeChipButton(
+                        label = "All",
+                        selected = selectedCategory == null,
+                        onClick = { selectedCategory = null }
+                    )
+                    LogCategory.entries.forEach { category ->
+                        BronzeChipButton(
+                            label = category.label.lowercase().replaceFirstChar { it.uppercase() },
+                            selected = selectedCategory == category,
+                            onClick = { selectedCategory = if (selectedCategory == category) null else category }
+                        )
+                    }
+                }
+
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(320.dp)
+                ) {
+                    if (filtered.isEmpty()) {
+                        item {
+                            Text(
+                                text = "No matching events.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = CreamMuted,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    } else {
+                        items(filtered, key = { it.id }) { entry ->
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = EspressoDeepest,
+                                border = BorderStroke(1.dp, BronzeDark.copy(alpha = 0.45f)),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.Top,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
+                                ) {
+                                    Text(
+                                        text = entry.timestampLabel,
+                                        fontFamily = JetBrainsMonoFamily,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = CreamMuted
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = entry.category.name,
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = logCategoryColor(entry.category),
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = entry.message,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = CreamPrimary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            BronzeAccentButton(onClick = onDismiss) {
+                Text("Close")
+            }
+        }
+    )
 }
 
 @Composable
@@ -737,6 +1560,109 @@ private fun MetricTile(
                 fontWeight = FontWeight.Bold,
                 color = accent
             )
+        }
+    }
+}
+
+@Composable
+private fun SetupInstructionsDialog(
+    onOpenAccessibility: () -> Unit,
+    onOpenVision: () -> Unit,
+    onOpenOverlay: () -> Unit,
+    onOpenCalibration: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = EspressoCard,
+        title = {
+            Text(text = "Macro Setup & Activation Guide", color = HoneyGlow, style = MaterialTheme.typography.titleLarge)
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = "Follow these simple steps to activate the required system settings for seamless automated AFK macroing in Roblox:",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = CreamPrimary
+                )
+                SetupStepItem(
+                    stepNumber = "1",
+                    title = "Accessibility Touch Service",
+                    description = "Required for automatic joystick walking, jumping, and harvesting clicks. Tap 'Open Accessibility', find 'Honey Macro' in Downloaded Services, and toggle it ON.",
+                    actionLabel = "Open Accessibility",
+                    onClick = { onDismiss(); onOpenAccessibility() }
+                )
+                SetupStepItem(
+                    stepNumber = "2",
+                    title = "Screen Vision OCR Reader",
+                    description = "Required to read live honey counters, backpack fill percentage, quest texts, and detect rare spawns/sprouts. Tap 'Activate OCR' and grant screen capture permission when prompted.",
+                    actionLabel = "Activate OCR",
+                    onClick = { onDismiss(); onOpenVision() }
+                )
+                SetupStepItem(
+                    stepNumber = "3",
+                    title = "Roblox Floating Control HUD",
+                    description = "Enables the floating macro pill on top of Roblox so you can start, pause, or stop anytime. Grant 'Display over other apps' permission when prompted.",
+                    actionLabel = "Enable HUD",
+                    onClick = { onDismiss(); onOpenOverlay() }
+                )
+                SetupStepItem(
+                    stepNumber = "4",
+                    title = "Touch & HUD Calibration",
+                    description = "Calibrates joystick touch boundaries and button regions to match your device screen resolution for perfect accuracy.",
+                    actionLabel = "Calibrate",
+                    onClick = { onDismiss(); onOpenCalibration() }
+                )
+            }
+        },
+        confirmButton = {
+            BronzePrimaryButton(onClick = onDismiss) {
+                Text("Got It")
+            }
+        }
+    )
+}
+
+@Composable
+private fun SetupStepItem(
+    stepNumber: String,
+    title: String,
+    description: String,
+    actionLabel: String,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = EspressoDeepest.copy(alpha = 0.85f),
+        border = BorderStroke(1.dp, BronzeDark)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    StatusPillBadge(text = "STEP $stepNumber", accentColor = HoneyGold)
+                    Text(text = title, style = MaterialTheme.typography.titleSmall, color = CreamPrimary)
+                }
+                BronzeOutlinedButton(
+                    onClick = onClick,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    Text(actionLabel, style = MaterialTheme.typography.labelSmall)
+                }
+            }
+            Text(text = description, style = MaterialTheme.typography.bodySmall, color = CreamSecondary)
         }
     }
 }

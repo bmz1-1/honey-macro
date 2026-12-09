@@ -70,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.model.AfkPreferences
+import com.example.model.FieldGatherOverride
 import com.example.model.MacroCatalog
 import com.example.model.MacroProfile
 import com.example.model.MacroRuntimeState
@@ -112,6 +113,7 @@ private enum class ConfigSection(val label: String) {
 @Composable
 fun AutomationScreen(
     activeProfile: MacroProfile,
+    profiles: List<MacroProfile> = emptyList(),
     canDeleteProfile: Boolean,
     runtimeState: MacroRuntimeState,
     afkPreferences: AfkPreferences,
@@ -140,6 +142,7 @@ fun AutomationScreen(
     var selectedSection by remember { mutableStateOf(ConfigSection.FIELD) }
     var showFieldPicker by remember { mutableStateOf(false) }
     var showRotationPicker by remember { mutableStateOf(false) }
+    var showPerFieldOverrideDialog by remember { mutableStateOf(false) }
     var showQuestBearPicker by remember { mutableStateOf(false) }
     var showHiveGuideDialog by remember { mutableStateOf(false) }
     var backupStatusText by remember { mutableStateOf<String?>(null) }
@@ -175,6 +178,9 @@ fun AutomationScreen(
     }
     val rotationSet = remember(draft.rotationFields) {
         draft.rotationFields.split(',').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    }
+    val perFieldOverrides = remember(draft.perFieldOverrides) {
+        MacroCatalog.parsePerFieldOverrides(draft.perFieldOverrides)
     }
 
     LazyColumn(
@@ -420,6 +426,38 @@ fun AutomationScreen(
                                     onUpdatePreferences { it.copy(fieldCycleResetToHive = enabled) }
                                 }
                             )
+                            Spacer(Modifier.height(6.dp))
+                            BronzeOutlinedButton(
+                                onClick = { showPerFieldOverrideDialog = true },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("automation_per_field_overrides_button")
+                            ) {
+                                Text(
+                                    text = "Per-Field Pattern & Timer Overrides (${perFieldOverrides.size})",
+                                    style = MaterialTheme.typography.labelMedium
+                                )
+                            }
+                            if (perFieldOverrides.isNotEmpty()) {
+                                Spacer(Modifier.height(6.dp))
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    perFieldOverrides.values.forEach { ov ->
+                                        val shortField = ov.field
+                                            .substringBefore(" Field")
+                                            .substringBefore(" Forest")
+                                            .substringBefore(" Patch")
+                                        val patternShort = ov.pattern?.substringBefore("_") ?: "Def"
+                                        val minsShort = ov.minutes?.let { "${it}m" } ?: "Def"
+                                        StatusPillBadge(
+                                            text = "$shortField: $patternShort • $minsShort",
+                                            accentColor = CyanDrift
+                                        )
+                                    }
+                                }
+                            }
                         }
 
                         Spacer(Modifier.height(10.dp))
@@ -1034,9 +1072,16 @@ fun AutomationScreen(
                         )
                         SettingSwitchRow(
                             title = "OLED Night Dimmer",
-                            subtitle = "Dims screen brightness during overnight AFK runs",
+                            subtitle = "Dims screen directly over Roblox during overnight AFK (tap pill to wake)",
                             checked = afkPreferences.oledNightDimmer,
                             onCheckedChange = { enabled -> onUpdatePreferences { it.copy(oledNightDimmer = enabled) } }
+                        )
+                        SettingSwitchRow(
+                            title = "Anti-Idle Micro-Jump (~90s)",
+                            subtitle = "Periodic micro-jump prevents 20m Roblox idle disconnect",
+                            checked = afkPreferences.antiIdleJumpEnabled,
+                            onCheckedChange = { enabled -> onUpdatePreferences { it.copy(antiIdleJumpEnabled = enabled) } },
+                            switchTestTag = "automation_anti_idle_jump_switch"
                         )
                         SettingSwitchRow(
                             title = "Keep Screen Awake",
@@ -1189,6 +1234,36 @@ fun AutomationScreen(
                                             modifier = Modifier.weight(1f).testTag("automation_schedule_stop_plus")
                                         ) { Text("+1h", style = MaterialTheme.typography.labelSmall) }
                                     }
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(6.dp))
+                        SettingSwitchRow(
+                            title = "Overnight Profile Auto-Switch",
+                            subtitle = if (afkPreferences.dayNightProfileSwitchEnabled && afkPreferences.overnightProfileName.isNotBlank()) {
+                                "Switches to '${afkPreferences.overnightProfileName}' at ${String.format(Locale.US, "%02d:00", afkPreferences.scheduleStartHour)}"
+                            } else {
+                                "Automatically activates your chosen overnight profile at Start Hour"
+                            },
+                            checked = afkPreferences.dayNightProfileSwitchEnabled,
+                            onCheckedChange = { enabled -> onUpdatePreferences { it.copy(dayNightProfileSwitchEnabled = enabled) } },
+                            switchTestTag = "automation_day_night_switch"
+                        )
+                        if (afkPreferences.dayNightProfileSwitchEnabled && profiles.isNotEmpty()) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                modifier = Modifier.padding(top = 4.dp)
+                            ) {
+                                profiles.forEach { profileItem ->
+                                    BronzeChipButton(
+                                        label = profileItem.name,
+                                        selected = afkPreferences.overnightProfileName.equals(profileItem.name, ignoreCase = true),
+                                        onClick = {
+                                            onUpdatePreferences { it.copy(overnightProfileName = profileItem.name) }
+                                        }
+                                    )
                                 }
                             }
                         }
@@ -1375,6 +1450,21 @@ fun AutomationScreen(
         )
     }
 
+    if (showPerFieldOverrideDialog) {
+        val candidateFields = (rotationSet + draft.targetField).filter { it.isNotBlank() }.distinct()
+        PerFieldOverridesDialog(
+            fields = candidateFields,
+            initialOverrides = perFieldOverrides,
+            defaultPattern = draft.gatherPattern,
+            defaultMinutes = draft.rotationMinutesPerField,
+            onSave = { updatedMap ->
+                draft = draft.copy(perFieldOverrides = MacroCatalog.formatPerFieldOverrides(updatedMap))
+                showPerFieldOverrideDialog = false
+            },
+            onDismiss = { showPerFieldOverrideDialog = false }
+        )
+    }
+
     if (showQuestBearPicker) {
         QuestGiversDialog(
             selectedGivers = selectedGivers,
@@ -1395,6 +1485,157 @@ fun AutomationScreen(
             onDismiss = { showHiveGuideDialog = false }
         )
     }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PerFieldOverridesDialog(
+    fields: List<String>,
+    initialOverrides: Map<String, FieldGatherOverride>,
+    defaultPattern: String,
+    defaultMinutes: Long,
+    onSave: (Map<String, FieldGatherOverride>) -> Unit,
+    onDismiss: () -> Unit
+) {
+    var working by remember { mutableStateOf(initialOverrides) }
+    var activeField by remember { mutableStateOf(fields.firstOrNull().orEmpty()) }
+    val currentOverride = working[activeField] ?: FieldGatherOverride(field = activeField)
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = EspressoCard,
+        title = {
+            Text(
+                text = "Per-Field Gather Overrides",
+                color = HoneyGlow,
+                style = MaterialTheme.typography.titleLarge
+            )
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
+                Text(
+                    text = "Select Field to Customize",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = BronzeBright
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    fields.forEach { fieldName ->
+                        val shortName = fieldName
+                            .substringBefore(" Field")
+                            .substringBefore(" Forest")
+                            .substringBefore(" Patch")
+                        val hasCustom = working.containsKey(fieldName)
+                        BronzeChipButton(
+                            label = if (hasCustom) "$shortName*" else shortName,
+                            selected = activeField == fieldName,
+                            onClick = { activeField = fieldName }
+                        )
+                    }
+                }
+
+                if (activeField.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = EspressoDeepest,
+                        border = BorderStroke(1.dp, BronzeDark)
+                    ) {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.padding(12.dp)
+                        ) {
+                            Text(
+                                text = activeField,
+                                style = MaterialTheme.typography.titleSmall,
+                                color = HoneyGlow
+                            )
+                            Text(
+                                text = "Pattern Override (Default: ${defaultPattern.substringBefore("_")})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CreamSecondary
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                BronzeChipButton(
+                                    label = "Default",
+                                    selected = currentOverride.pattern == null,
+                                    onClick = {
+                                        val next = currentOverride.copy(pattern = null)
+                                        working = if (next.pattern == null && next.minutes == null) {
+                                            working - activeField
+                                        } else {
+                                            working + (activeField to next)
+                                        }
+                                    }
+                                )
+                                MacroCatalog.patterns.forEach { (key, label) ->
+                                    BronzeChipButton(
+                                        label = label.substringBefore(" ("),
+                                        selected = currentOverride.pattern == key,
+                                        onClick = {
+                                            working = working + (activeField to currentOverride.copy(pattern = key))
+                                        }
+                                    )
+                                }
+                            }
+
+                            Text(
+                                text = "Timer Override (Default: ${defaultMinutes}m)",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = CreamSecondary
+                            )
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                BronzeChipButton(
+                                    label = "Default",
+                                    selected = currentOverride.minutes == null,
+                                    onClick = {
+                                        val next = currentOverride.copy(minutes = null)
+                                        working = if (next.pattern == null && next.minutes == null) {
+                                            working - activeField
+                                        } else {
+                                            working + (activeField to next)
+                                        }
+                                    }
+                                )
+                                listOf(5L, 10L, 15L, 20L, 30L, 45L).forEach { mins ->
+                                    BronzeChipButton(
+                                        label = "${mins}m",
+                                        selected = currentOverride.minutes == mins,
+                                        onClick = {
+                                            working = working + (activeField to currentOverride.copy(minutes = mins))
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            BronzeAccentButton(
+                onClick = { onSave(working) },
+                modifier = Modifier.testTag("automation_per_field_save_button")
+            ) {
+                Text("Save Overrides")
+            }
+        },
+        dismissButton = {
+            BronzeOutlinedButton(onClick = onDismiss) {
+                Text("Cancel")
+            }
+        }
+    )
 }
 
 @Composable
@@ -1670,7 +1911,8 @@ private fun SettingSwitchRow(
     title: String,
     subtitle: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit
+    onCheckedChange: (Boolean) -> Unit,
+    switchTestTag: String? = null
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -1701,7 +1943,8 @@ private fun SettingSwitchRow(
                 uncheckedThumbColor = CreamMuted,
                 uncheckedTrackColor = EspressoDeepest,
                 uncheckedBorderColor = BronzeDark
-            )
+            ),
+            modifier = if (switchTestTag != null) Modifier.testTag(switchTestTag) else Modifier
         )
     }
 }

@@ -56,6 +56,11 @@ class AfkPreferencesStore(private val context: Context) {
         val FEED_TREAT_SLOT = intPreferencesKey("feed_treat_hotbar_slot")
         val NEONBERRY_SLOT = intPreferencesKey("neonberry_hotbar_slot")
         val BITTERBERRY_SLOT = intPreferencesKey("bitterberry_hotbar_slot")
+        val ANTI_IDLE_JUMP = booleanPreferencesKey("anti_idle_jump_enabled")
+        val DAY_NIGHT_PROFILE_SWITCH = booleanPreferencesKey("day_night_profile_switch_enabled")
+        val OVERNIGHT_PROFILE_NAME = stringPreferencesKey("overnight_profile_name")
+        val FLOATING_MINI_MODE = booleanPreferencesKey("floating_mini_mode")
+        val FLOATING_OPACITY = floatPreferencesKey("floating_opacity")
     }
 
     private fun readPrefs(prefs: Preferences): AfkPreferences = AfkPreferences(
@@ -95,7 +100,12 @@ class AfkPreferencesStore(private val context: Context) {
         roboCardScannerEnabled = prefs[Keys.ROBO_CARD_SCANNER] ?: true,
         feedTreatHotbarSlot = (prefs[Keys.FEED_TREAT_SLOT] ?: 3).coerceIn(1, 7),
         neonberryHotbarSlot = (prefs[Keys.NEONBERRY_SLOT] ?: 4).coerceIn(1, 7),
-        bitterberryHotbarSlot = (prefs[Keys.BITTERBERRY_SLOT] ?: 5).coerceIn(1, 7)
+        bitterberryHotbarSlot = (prefs[Keys.BITTERBERRY_SLOT] ?: 5).coerceIn(1, 7),
+        antiIdleJumpEnabled = prefs[Keys.ANTI_IDLE_JUMP] ?: true,
+        dayNightProfileSwitchEnabled = prefs[Keys.DAY_NIGHT_PROFILE_SWITCH] ?: false,
+        overnightProfileName = prefs[Keys.OVERNIGHT_PROFILE_NAME] ?: "",
+        floatingMiniMode = prefs[Keys.FLOATING_MINI_MODE] ?: false,
+        floatingOpacity = (prefs[Keys.FLOATING_OPACITY] ?: 0.95f).coerceIn(0.35f, 1.0f)
     )
 
     val preferences: Flow<AfkPreferences> = context.afkDataStore.data.map(::readPrefs)
@@ -141,6 +151,11 @@ class AfkPreferencesStore(private val context: Context) {
             prefs[Keys.FEED_TREAT_SLOT] = updated.feedTreatHotbarSlot.coerceIn(1, 7)
             prefs[Keys.NEONBERRY_SLOT] = updated.neonberryHotbarSlot.coerceIn(1, 7)
             prefs[Keys.BITTERBERRY_SLOT] = updated.bitterberryHotbarSlot.coerceIn(1, 7)
+            prefs[Keys.ANTI_IDLE_JUMP] = updated.antiIdleJumpEnabled
+            prefs[Keys.DAY_NIGHT_PROFILE_SWITCH] = updated.dayNightProfileSwitchEnabled
+            prefs[Keys.OVERNIGHT_PROFILE_NAME] = updated.overnightProfileName
+            prefs[Keys.FLOATING_MINI_MODE] = updated.floatingMiniMode
+            prefs[Keys.FLOATING_OPACITY] = updated.floatingOpacity.coerceIn(0.35f, 1.0f)
         }
     }
 }

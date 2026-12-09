@@ -11,8 +11,12 @@ import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.model.CalibrationPreset
 import com.example.model.DeviceCalibration
+import com.example.model.HotbarItemRule
+import com.example.model.HotbarTriggerMode
+import com.example.model.PlanterSlot
 import com.example.model.ScreenPoint
 import com.example.model.ScreenRegion
+import com.example.model.WorldAutomationState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -95,6 +99,23 @@ class CalibrationStore(private val context: Context) {
         val ANT_CHALLENGE = booleanPreferencesKey("world_ant_challenge")
         val BEESMAS_ENABLED = booleanPreferencesKey("world_beesmas_enabled")
         val NECTAR_BALANCER = booleanPreferencesKey("world_nectar_balancer")
+        val CANNON_SHORTCUTS = booleanPreferencesKey("world_cannon_shortcuts")
+        val STUCK_WATCHDOG = booleanPreferencesKey("world_stuck_watchdog")
+        val STUCK_TIMEOUT = intPreferencesKey("world_stuck_timeout")
+        val BLACKLISTED_FIELDS = stringPreferencesKey("world_blacklisted_fields")
+        val QUEST_DIALOG_TAPPER = booleanPreferencesKey("world_quest_dialog_tapper")
+        val WINDY_BEE_CHASE = booleanPreferencesKey("world_windy_bee_chase")
+        val STICK_BUG_AUTO = booleanPreferencesKey("world_stick_bug_auto")
+        val FIREFLY_NIGHT = booleanPreferencesKey("world_firefly_night")
+        val NECTAR_CONDENSER = booleanPreferencesKey("world_nectar_condenser")
+        val STICKER_ALERT = booleanPreferencesKey("world_sticker_alert")
+        val MONDO_HOURLY_DROP = booleanPreferencesKey("world_mondo_hourly_drop")
+        val BOOST_ONLY_MICRO = booleanPreferencesKey("world_boost_only_micro")
+        val INSTANT_QUEST_TURNIN = booleanPreferencesKey("world_instant_quest_turnin")
+        val ROBO_BEAR_AUTO = booleanPreferencesKey("world_robo_bear_auto")
+        val ROBO_BEAR_MAX_ROUNDS = intPreferencesKey("world_robo_bear_max_rounds")
+        val HOTBAR_RULES = stringPreferencesKey("world_hotbar_rules")
+        val PLANTERS = stringPreferencesKey("world_planters")
     }
 
     val calibration: Flow<DeviceCalibration> = context.calibrationDataStore.data.map { p ->
@@ -232,7 +253,24 @@ class CalibrationStore(private val context: Context) {
             blenderRecipe = p[Keys.BLENDER_RECIPE] ?: "Enzymes",
             antChallengeEnabled = p[Keys.ANT_CHALLENGE] ?: false,
             beesmasEnabled = p[Keys.BEESMAS_ENABLED] ?: false,
-            nectarPriorityBalancer = p[Keys.NECTAR_BALANCER] ?: true
+            nectarPriorityBalancer = p[Keys.NECTAR_BALANCER] ?: true,
+            autoCannonShortcutsEnabled = p[Keys.CANNON_SHORTCUTS] ?: true,
+            stuckWatchdogEnabled = p[Keys.STUCK_WATCHDOG] ?: true,
+            stuckTimeoutSeconds = (p[Keys.STUCK_TIMEOUT] ?: 65).coerceIn(30, 180),
+            blacklistedFields = p[Keys.BLACKLISTED_FIELDS] ?: "",
+            autoQuestDialogTapper = p[Keys.QUEST_DIALOG_TAPPER] ?: true,
+            windyBeeChaseEnabled = p[Keys.WINDY_BEE_CHASE] ?: false,
+            stickBugAutoRunEnabled = p[Keys.STICK_BUG_AUTO] ?: false,
+            fireflyNightCollectEnabled = p[Keys.FIREFLY_NIGHT] ?: true,
+            autoNectarCondenserEnabled = p[Keys.NECTAR_CONDENSER] ?: false,
+            stickerAlertEnabled = p[Keys.STICKER_ALERT] ?: true,
+            mondoHourlyAutoDropEnabled = p[Keys.MONDO_HOURLY_DROP] ?: true,
+            boostOnlyMicroConverterEnabled = p[Keys.BOOST_ONLY_MICRO] ?: true,
+            instantQuestTurnInEnabled = p[Keys.INSTANT_QUEST_TURNIN] ?: true,
+            roboBearAutoEnabled = p[Keys.ROBO_BEAR_AUTO] ?: false,
+            roboBearMaxRounds = (p[Keys.ROBO_BEAR_MAX_ROUNDS] ?: 10).coerceIn(3, 25),
+            hotbarRulesEncoded = p[Keys.HOTBAR_RULES] ?: "",
+            plantersEncoded = p[Keys.PLANTERS] ?: ""
         )
     }
 
@@ -265,6 +303,23 @@ class CalibrationStore(private val context: Context) {
             p[Keys.ANT_CHALLENGE] = settings.antChallengeEnabled
             p[Keys.BEESMAS_ENABLED] = settings.beesmasEnabled
             p[Keys.NECTAR_BALANCER] = settings.nectarPriorityBalancer
+            p[Keys.CANNON_SHORTCUTS] = settings.autoCannonShortcutsEnabled
+            p[Keys.STUCK_WATCHDOG] = settings.stuckWatchdogEnabled
+            p[Keys.STUCK_TIMEOUT] = settings.stuckTimeoutSeconds.coerceIn(30, 180)
+            p[Keys.BLACKLISTED_FIELDS] = settings.blacklistedFields
+            p[Keys.QUEST_DIALOG_TAPPER] = settings.autoQuestDialogTapper
+            p[Keys.WINDY_BEE_CHASE] = settings.windyBeeChaseEnabled
+            p[Keys.STICK_BUG_AUTO] = settings.stickBugAutoRunEnabled
+            p[Keys.FIREFLY_NIGHT] = settings.fireflyNightCollectEnabled
+            p[Keys.NECTAR_CONDENSER] = settings.autoNectarCondenserEnabled
+            p[Keys.STICKER_ALERT] = settings.stickerAlertEnabled
+            p[Keys.MONDO_HOURLY_DROP] = settings.mondoHourlyAutoDropEnabled
+            p[Keys.BOOST_ONLY_MICRO] = settings.boostOnlyMicroConverterEnabled
+            p[Keys.INSTANT_QUEST_TURNIN] = settings.instantQuestTurnInEnabled
+            p[Keys.ROBO_BEAR_AUTO] = settings.roboBearAutoEnabled
+            p[Keys.ROBO_BEAR_MAX_ROUNDS] = settings.roboBearMaxRounds.coerceIn(3, 25)
+            p[Keys.HOTBAR_RULES] = settings.hotbarRulesEncoded
+            p[Keys.PLANTERS] = settings.plantersEncoded
         }
     }
 }
@@ -296,5 +351,95 @@ data class WorldPersistedSettings(
     val blenderRecipe: String = "Enzymes",
     val antChallengeEnabled: Boolean = false,
     val beesmasEnabled: Boolean = false,
-    val nectarPriorityBalancer: Boolean = true
-)
+    val nectarPriorityBalancer: Boolean = true,
+    val autoCannonShortcutsEnabled: Boolean = true,
+    val stuckWatchdogEnabled: Boolean = true,
+    val stuckTimeoutSeconds: Int = 65,
+    val blacklistedFields: String = "",
+    val autoQuestDialogTapper: Boolean = true,
+    val windyBeeChaseEnabled: Boolean = false,
+    val stickBugAutoRunEnabled: Boolean = false,
+    val fireflyNightCollectEnabled: Boolean = true,
+    val autoNectarCondenserEnabled: Boolean = false,
+    val stickerAlertEnabled: Boolean = true,
+    val mondoHourlyAutoDropEnabled: Boolean = true,
+    val boostOnlyMicroConverterEnabled: Boolean = true,
+    val instantQuestTurnInEnabled: Boolean = true,
+    val roboBearAutoEnabled: Boolean = false,
+    val roboBearMaxRounds: Int = 10,
+    val hotbarRulesEncoded: String = "",
+    val plantersEncoded: String = ""
+) {
+    companion object {
+        fun encodeHotbarRules(rules: List<HotbarItemRule>): String =
+            rules.joinToString(";") { r ->
+                val safeName = r.itemName.replace("|", "").replace(";", "").trim().ifBlank { "Item" }
+                "${r.slot}|$safeName|${r.triggerMode.name}|${r.intervalSeconds.coerceIn(10, 7200)}|${r.enabled}"
+            }
+
+        fun decodeHotbarRules(encoded: String): List<HotbarItemRule>? {
+            if (encoded.isBlank()) return null
+            val parsedMap = encoded.split(";")
+                .mapNotNull { entry ->
+                    val parts = entry.split("|")
+                    if (parts.size < 5) return@mapNotNull null
+                    val slot = parts[0].toIntOrNull()?.coerceIn(1, 7) ?: return@mapNotNull null
+                    val name = parts[1].trim().ifBlank { return@mapNotNull null }
+                    val mode = HotbarTriggerMode.entries.firstOrNull { it.name == parts[2] }
+                        ?: HotbarTriggerMode.ON_TIMER
+                    val interval = (parts[3].toIntOrNull() ?: 120).coerceIn(10, 7200)
+                    val enabled = parts[4].toBooleanStrictOrNull() ?: true
+                    slot to HotbarItemRule(
+                        slot = slot,
+                        itemName = name,
+                        triggerMode = mode,
+                        intervalSeconds = interval,
+                        remainingSeconds = if (mode == HotbarTriggerMode.ON_TIMER) interval.toLong() else 0L,
+                        enabled = enabled
+                    )
+                }
+                .toMap()
+            if (parsedMap.isEmpty()) return null
+            return WorldAutomationState.defaultHotbarItems().map { fallback ->
+                parsedMap[fallback.slot] ?: fallback
+            }
+        }
+
+        fun encodePlanters(planters: List<PlanterSlot>): String =
+            planters.joinToString(";") { slot ->
+                val safeType = slot.planterType.replace("|", "").replace(";", "").trim()
+                val safeField = slot.field.replace("|", "").replace(";", "").trim()
+                val safeNectar = slot.nectarType.replace("|", "").replace(";", "").trim()
+                "${slot.slotIndex}|$safeType|$safeField|$safeNectar|${slot.growthMinutesTotal}|${slot.autoHarvestAndReplant}"
+            }
+
+        fun decodePlanters(encoded: String): List<PlanterSlot>? {
+            if (encoded.isBlank()) return null
+            val parsedMap = encoded.split(";")
+                .mapNotNull { entry ->
+                    val parts = entry.split("|")
+                    if (parts.size < 6) return@mapNotNull null
+                    val idx = parts[0].toIntOrNull() ?: return@mapNotNull null
+                    val pType = parts[1].trim().ifBlank { return@mapNotNull null }
+                    val field = parts[2].trim().ifBlank { return@mapNotNull null }
+                    val nectar = parts[3].trim().ifBlank { return@mapNotNull null }
+                    val growthMin = (parts[4].toIntOrNull() ?: 60).coerceIn(10, 1440)
+                    val auto = parts[5].toBooleanStrictOrNull() ?: true
+                    idx to PlanterSlot(
+                        slotIndex = idx,
+                        planterType = pType,
+                        field = field,
+                        nectarType = nectar,
+                        growthMinutesTotal = growthMin,
+                        remainingSeconds = growthMin * 60L,
+                        autoHarvestAndReplant = auto
+                    )
+                }
+                .toMap()
+            if (parsedMap.isEmpty()) return null
+            return WorldAutomationState.defaultPlanters().map { fallback ->
+                parsedMap[fallback.slotIndex] ?: fallback
+            }
+        }
+    }
+}

@@ -87,10 +87,11 @@ object ScreenVisionEngine {
         val frozenSec = updateFrozenWatchdog(bitmap, cal.playAreaRegion, startMs)
 
         _visionState.update {
-            val ocrOrHsvRare = hsvRareDetected || it.rareEventLabel.contains("OCR:", ignoreCase = true)
+            val ocrRareActive = it.rareEventLabel.startsWith("OCR:", ignoreCase = true)
+            val ocrOrHsvRare = hsvRareDetected || ocrRareActive
             val resolvedLabel = when {
                 hsvRareDetected -> hsvRareLabel
-                it.rareEventLabel.contains("OCR:", ignoreCase = true) -> it.rareEventLabel
+                ocrRareActive -> it.rareEventLabel
                 else -> ""
             }
             it.copy(
@@ -517,15 +518,34 @@ object ScreenVisionEngine {
                         val shortName = field.substringBefore(" ").lowercase()
                         lower.contains(shortName)
                     }
-                    val rareKeyword = listOf("sprout", "puffshroom", "gummy", "mythic", "legendary", "festive")
+                    val rareKeyword = listOf("sprout", "puffshroom", "gummy", "mythic", "legendary", "festive", "windy", "stick bug")
                         .firstOrNull { lower.contains(it) }
                     val puffField = if (lower.contains("puffshroom")) detectedField else null
+                    val windyField = if (lower.contains("windy") || lower.contains("cloud")) {
+                        detectedField ?: "Mountain Top Field"
+                    } else {
+                        null
+                    }
+                    val stickerText = if (lower.contains("sticker") || lower.contains("found a sticker")) {
+                        raw.lines().firstOrNull()?.take(48) ?: "Field Sticker Spotted"
+                    } else {
+                        ""
+                    }
+                    val nectarSummary = when {
+                        lower.contains("comforting") -> "Comforting"
+                        lower.contains("refreshing") -> "Refreshing"
+                        lower.contains("satisfying") -> "Satisfying"
+                        lower.contains("motivating") -> "Motivating"
+                        lower.contains("invigorating") -> "Invigorating"
+                        else -> ""
+                    }
 
                     val boostLabel = when {
                         lower.contains("field boost") || lower.contains("x2") || lower.contains("x3") || lower.contains("x4") ->
                             "Field Boost"
                         lower.contains("cloud") || lower.contains("winds") -> "Cloud Winds"
                         lower.contains("super smoothie") -> "Super Smoothie"
+                        lower.contains("baby love") -> "Baby Love"
                         lower.contains("festive") -> "Festive Blessing"
                         else -> ""
                     }
@@ -542,13 +562,23 @@ object ScreenVisionEngine {
 
                     _visionState.update {
                         val ocrLabel = rareKeyword?.let { kw -> "OCR: ${kw.replaceFirstChar { c -> c.uppercase() }}" } ?: ""
+                        val keepExistingHsv = it.rareEventLabel.isNotEmpty() && !it.rareEventLabel.startsWith("OCR:", ignoreCase = true)
+                        val nextRareLabel = when {
+                            ocrLabel.isNotEmpty() -> ocrLabel
+                            keepExistingHsv -> it.rareEventLabel
+                            else -> ""
+                        }
+                        val nextSproutOrPuff = ocrLabel.isNotEmpty() || keepExistingHsv
                         it.copy(
                             questTextDetected = if (raw.isNotEmpty()) raw.lines().take(2).joinToString(" • ").take(80) else it.questTextDetected,
                             questCompleteDetected = if (raw.isNotEmpty()) complete else it.questCompleteDetected,
                             detectedFieldFromOcr = detectedField ?: it.detectedFieldFromOcr,
                             puffshroomNextField = puffField,
-                            sproutOrPuffDetected = rareKeyword != null || it.sproutOrPuffDetected,
-                            rareEventLabel = if (ocrLabel.isNotEmpty()) ocrLabel else it.rareEventLabel,
+                            windyFieldDetected = windyField,
+                            stickerSpottedText = stickerText,
+                            nectarOcrSummary = if (nectarSummary.isNotEmpty()) nectarSummary else it.nectarOcrSummary,
+                            sproutOrPuffDetected = nextSproutOrPuff,
+                            rareEventLabel = nextRareLabel,
                             activeBoostDetected = boostLabel.isNotEmpty(),
                             activeBoostLabel = boostLabel,
                             chatMentionDetected = chatMention,
@@ -637,7 +667,7 @@ object ScreenVisionEngine {
             .replace("o", "0")
             .replace("l", "1")
             .replace("I", "1")
-        val match = Regex("""(\d[\d,.]*\s*[KMBT]?)\s*/\s*(\d[\d,.]*\s*[KMBT]?)""", RegexOption.IGNORE_CASE)
+        val match = Regex("""(\d[\d,.]*\s*(?:Qa|[KMBT])?)\s*/\s*(\d[\d,.]*\s*(?:Qa|[KMBT])?)""", RegexOption.IGNORE_CASE)
             .find(cleaned) ?: return null
         val cur = parseCompactToken(match.groupValues[1]) ?: return null
         val max = parseCompactToken(match.groupValues[2]) ?: return null
@@ -649,7 +679,7 @@ object ScreenVisionEngine {
 
     private fun parseCompactToken(rawToken: String): Double? {
         val compact = rawToken.replace(" ", "").trim()
-        val match = Regex("""(\d+(?:[.,]\d+)?)([KMBT])?""", RegexOption.IGNORE_CASE).find(compact)
+        val match = Regex("""(\d+(?:[.,]\d+)?)(Qa|[KMBT])?""", RegexOption.IGNORE_CASE).find(compact)
             ?: return null
         val numStr = match.groupValues[1]
         val suffix = match.groupValues[2].uppercase()
@@ -660,24 +690,34 @@ object ScreenVisionEngine {
             "M" -> 1_000_000.0
             "B" -> 1_000_000_000.0
             "T" -> 1_000_000_000_000.0
+            "QA" -> 1_000_000_000_000_000.0
             else -> 1.0
         }
         return base * mult
     }
 
     internal fun parseBssHoneyCounter(raw: String): Long? {
-        val cleaned = raw
+        for (line in raw.lines()) {
+            val trimmed = line.trim()
+            if (!trimmed.any(Char::isDigit)) continue
+            val parsed = parseSingleHoneyLine(trimmed)
+            if (parsed != null) return parsed
+        }
+        return null
+    }
+
+    private fun parseSingleHoneyLine(line: String): Long? {
+        val cleaned = line
             .replace("O", "0")
             .replace("o", "0")
             .replace("l", "1")
             .replace("I", "1")
             .replace(" ", "")
-        val suffixMatch = Regex("""(\d+(?:[.,]\d+)?)\s*([KMBT]|Qa)?""", RegexOption.IGNORE_CASE).find(cleaned)
-            ?: return null
-        val numberStr = suffixMatch.groupValues[1]
-        val suffix = suffixMatch.groupValues[2].uppercase()
 
-        if (suffix.isNotEmpty()) {
+        val compactMatch = Regex("""(\d+(?:[.,]\d+)?)(Qa|[KMBT])""", RegexOption.IGNORE_CASE).find(cleaned)
+        if (compactMatch != null) {
+            val numberStr = compactMatch.groupValues[1]
+            val suffix = compactMatch.groupValues[2].uppercase()
             val valDouble = numberStr.replace(",", ".").toDoubleOrNull() ?: return null
             val mult = when (suffix) {
                 "K" -> 1_000.0
@@ -689,7 +729,9 @@ object ScreenVisionEngine {
             }
             return (valDouble * mult).toLong().takeIf { it > 0L }
         }
-        val digitsOnly = cleaned.filter { it.isDigit() }
+
+        val integerMatch = Regex("""\d[\d,]*""").find(cleaned) ?: return null
+        val digitsOnly = integerMatch.value.replace(",", "")
         return digitsOnly.toLongOrNull()?.takeIf { it >= 100L }
     }
 

@@ -266,7 +266,7 @@ fun CalibrationScreen(
                     )
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        if (visionState.projectionActive) "Stop Screen Vision" else "Enable Screen Vision (MediaProjection)"
+                        if (visionState.projectionActive) "Stop Screen Vision" else "Enable Screen Vision OCR"
                     )
                 }
 

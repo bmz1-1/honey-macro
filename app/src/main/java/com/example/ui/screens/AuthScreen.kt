@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -40,9 +41,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -103,6 +108,26 @@ fun AuthScreen(
             .navigationBarsPadding(),
         contentAlignment = Alignment.Center
     ) {
+        Image(
+            painter = painterResource(R.drawable.img_honey_hero_banner),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alpha = 0.22f,
+            modifier = Modifier.fillMaxSize()
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            EspressoObsidian.copy(alpha = 0.45f),
+                            EspressoObsidian.copy(alpha = 0.92f),
+                            EspressoObsidian
+                        )
+                    )
+                )
+        )
         Column(
             modifier = Modifier
                 .widthIn(max = 440.dp)
@@ -112,20 +137,20 @@ fun AuthScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // Elegant Clean Logo
+            // Custom Honey Macro Emblem Medallion
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(72.dp)
-                    .clip(RoundedCornerShape(22.dp))
+                    .size(86.dp)
+                    .clip(RoundedCornerShape(24.dp))
                     .background(BronzeSubtleBg)
-                    .border(1.5.dp, BronzeOutlineBrush, RoundedCornerShape(22.dp))
+                    .border(2.dp, BronzeOutlineBrush, RoundedCornerShape(24.dp))
             ) {
-                Text(
-                    text = "HM",
-                    fontSize = 28.sp,
-                    fontWeight = FontWeight.Black,
-                    color = HoneyGlow
+                Image(
+                    painter = painterResource(R.drawable.app_icon_honey_macro),
+                    contentDescription = "Honey Macro emblem",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
                 )
             }
 
