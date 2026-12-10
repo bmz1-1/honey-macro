@@ -133,6 +133,7 @@ import com.example.ui.screens.CommandCentreScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.IntelligenceScreen
 import com.example.ui.screens.ScriptingScreen
+import com.example.ui.screens.SetupDiagnosticsScreen
 import com.example.ui.screens.ToolkitScreen
 import com.example.ui.screens.WorldScreen
 import com.example.ui.theme.BronzeBright
@@ -169,6 +170,7 @@ const val ROUTE_INTELLIGENCE = "intelligence"
 const val ROUTE_COMMAND = "command"
 const val ROUTE_TOOLKIT = "toolkit"
 const val ROUTE_STUDIO = "studio"
+const val ROUTE_SETUP = "setup"
 
 private data class NavTab(
     val route: String,
@@ -729,6 +731,28 @@ fun HoneyMacroMainShell(currentUserId: String) {
                             composable(ROUTE_STUDIO) {
                                 AutomationStudioScreen()
                             }
+                            composable(ROUTE_SETUP) {
+                                SetupDiagnosticsScreen(
+                                    runtimeState = runtimeState,
+                                    calibrationConfigured = calibration != com.example.model.DeviceCalibration(),
+                                    profileCount = profiles.size,
+                                    scriptCount = scripts.size,
+                                    onOpenAccessibilitySettings = {
+                                        try {
+                                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
+                                        } catch (_: Exception) { viewModel.showBanner("Open Android Settings -> Accessibility -> Honey Macro") }
+                                    },
+                                    onOpenCalibration = { navigateToTab(ROUTE_CALIBRATION) },
+                                    onOpenCommand = { navigateToTab(ROUTE_COMMAND) },
+                                    onCopyDiagnostics = { report ->
+                                        try {
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Honey Macro diagnostics", report))
+                                            viewModel.showBanner("Diagnostic report copied. Review it before sharing.")
+                                        } catch (_: Exception) { viewModel.showBanner("Could not copy diagnostic report") }
+                                    }
+                                )
+                            }
                             composable(ROUTE_TOOLKIT) {
                                 ToolkitScreen(
                                     runtimeState = runtimeState,
@@ -744,6 +768,14 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     onOpenScripts = { navigateToTab(ROUTE_SCRIPTING) },
                                     onOpenIntelligence = { navigateToTab(ROUTE_INTELLIGENCE) },
                                     onOpenStudio = { navigateToTab(ROUTE_STUDIO) },
+                                    onOpenSetup = { navigateToTab(ROUTE_SETUP) },
+                                    onExportBackup = {
+                                        try {
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Honey Macro profile backup", viewModel.exportConfigJson(activeProfile)))
+                                            viewModel.showBanner("Profile backup copied to clipboard. Store it somewhere safe.")
+                                        } catch (_: Exception) { viewModel.showBanner("Could not create profile backup") }
+                                    },
                                     onOpenAccessibilitySettings = {
                                         try {
                                             context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
