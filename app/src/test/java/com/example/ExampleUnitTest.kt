@@ -51,6 +51,17 @@ class ExampleUnitTest {
   }
 
   @Test
+  fun visionHealth_reportsOffWaitingHealthyAndStaleStates() {
+    val now = 10_000L
+    assertEquals("OFF", com.example.model.VisionTelemetryState().visionHealthLabel(now))
+    val active = com.example.model.VisionTelemetryState(projectionActive = true)
+    assertEquals("WAITING FOR FIRST FRAME", active.visionHealthLabel(now))
+    assertEquals("HEALTHY", active.copy(lastFrameCapturedAtMs = 8_000L).visionHealthLabel(now))
+    assertEquals("STALE FRAME", active.copy(lastFrameCapturedAtMs = 7_000L).visionHealthLabel(now))
+    assertEquals("CLOCK MISMATCH", active.copy(lastFrameCapturedAtMs = 10_001L).visionHealthLabel(now))
+  }
+
+  @Test
   fun macroRunner_waitsWhilePausedOrReconnecting() {
     assertTrue(MacroEngine.isRunnerTemporarilyBlocked(MacroStatus.PAUSED))
     assertTrue(MacroEngine.isRunnerTemporarilyBlocked(MacroStatus.RECONNECTING))
