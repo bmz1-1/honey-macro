@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.ContentPaste
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
@@ -140,6 +141,7 @@ fun AutomationScreen(
 
     var draft by remember(activeProfile.id, activeProfile.updatedAt) { mutableStateOf(activeProfile) }
     var selectedSection by remember { mutableStateOf(ConfigSection.FIELD) }
+    var settingsSearch by remember { mutableStateOf("") }
     var showFieldPicker by remember { mutableStateOf(false) }
     var showRotationPicker by remember { mutableStateOf(false) }
     var showPerFieldOverrideDialog by remember { mutableStateOf(false) }
@@ -192,6 +194,53 @@ fun AutomationScreen(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
                 Text("SETTINGS", style = MaterialTheme.typography.headlineSmall, color = CreamPrimary, fontWeight = FontWeight.Bold)
                 Text("Tune your field strategy, automation and device behaviour.", style = MaterialTheme.typography.bodySmall, color = CreamSecondary)
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = settingsSearch,
+                    onValueChange = { settingsSearch = it.take(40) },
+                    modifier = Modifier.fillMaxWidth().testTag("automation_settings_search"),
+                    singleLine = true,
+                    leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = "Search settings", tint = HoneyGold) },
+                    placeholder = { Text("Find a settings section…") },
+                    label = { Text("Quick settings search") },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = HoneyGold,
+                        unfocusedBorderColor = BronzePrimary,
+                        focusedLabelColor = HoneyGlow,
+                        unfocusedLabelColor = CreamSecondary,
+                        focusedTextColor = CreamPrimary,
+                        unfocusedTextColor = CreamPrimary,
+                        cursorColor = HoneyGold
+                    )
+                )
+                val search = settingsSearch.trim().lowercase(Locale.ROOT)
+                val quickMatches = if (search.isBlank()) emptyList() else ConfigSection.entries.filter { section ->
+                    val terms = when (section) {
+                        ConfigSection.FIELD -> listOf("field", "flower", "token", "pollen", "nectar", "gather")
+                        ConfigSection.LOOPS -> listOf("loop", "pattern", "rotation", "movement", "drift", "path")
+                        ConfigSection.SHIELD -> listOf("shield", "safety", "battery", "thermal", "guard", "notification", "alert")
+                        ConfigSection.SYSTEM -> listOf("system", "device", "overlay", "discord", "backup", "profile", "accessibility", "webhook")
+                    }
+                    section.label.lowercase(Locale.ROOT).contains(search) || terms.any { it.contains(search) || search.contains(it) }
+                }
+                if (search.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    if (quickMatches.isEmpty()) {
+                        Text("No matching section. Try field, movement, safety or device.", style = MaterialTheme.typography.bodySmall, color = CreamSecondary)
+                    } else {
+                        Text("JUMP TO", style = MaterialTheme.typography.labelSmall, color = BronzeBright)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            quickMatches.forEach { section ->
+                                BronzeChipButton(
+                                    label = section.label,
+                                    selected = selectedSection == section,
+                                    onClick = { selectedSection = section; settingsSearch = "" },
+                                    testTag = "settings_search_jump_" + section.name.lowercase(Locale.ROOT)
+                                )
+                            }
+                        }
+                    }
+                }
             }
         }
 
