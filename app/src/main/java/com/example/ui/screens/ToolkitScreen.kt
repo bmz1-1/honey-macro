@@ -35,6 +35,8 @@ fun ToolkitScreen(
     onOpenWorld: () -> Unit,
     onOpenAutomation: () -> Unit,
     onOpenAnalytics: () -> Unit,
+    onOpenScripts: () -> Unit,
+    onOpenIntelligence: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -61,6 +63,7 @@ fun ToolkitScreen(
         ToolkitFeature("Calibration & Vision", "Calibration controls and screen vision status.", "Partially implemented", "calibration"),
         ToolkitFeature("Profiles & Configuration", "Profile settings and JSON configuration tools.", "Working", "config"),
         ToolkitFeature("Session Analytics", "Recorded session history and performance metrics.", "Working", "analytics"),
+        ToolkitFeature("Scripts & Routines", "Manage saved scripts and routine validation.", "Working", "scripts"),
         ToolkitFeature("Guided Setup Wizard", "Guided permission and first-run checks.", "Planned"),
         ToolkitFeature("Visual Field Mapper", "Calibrated field maps and coverage heatmaps.", "Planned"),
         ToolkitFeature("Automation Studio & Simulator", "Visual routine editing, validation and dry-run.", "Planned"),
@@ -155,7 +158,9 @@ fun ToolkitScreen(
             val tint = when (feature.status) { "Working" -> EmeraldSafe; "Partially implemented" -> HoneyGold; else -> CreamMuted }
             BronzePanelCard(modifier = if (feature.route != null) Modifier.clickable {
                 when (feature.route) {
-                    "command", "lab" -> onOpenCommand()
+                    "command" -> onOpenCommand()
+                    "lab" -> onOpenIntelligence()
+                    "scripts" -> onOpenScripts()
                     "calibration" -> onOpenCalibration()
                     "config" -> onOpenAutomation()
                     "analytics" -> onOpenAnalytics()
@@ -176,6 +181,8 @@ fun ToolkitScreen(
                 Text("QUICK DESTINATIONS", color = HoneyGlow, style = MaterialTheme.typography.titleMedium)
                 BronzeOutlinedButton(onClick = onOpenWorld, modifier = Modifier.fillMaxWidth()) { Text("World & field settings") }
                 BronzeOutlinedButton(onClick = onOpenAutomation, modifier = Modifier.fillMaxWidth()) { Text("Configuration & profiles") }
+                BronzeOutlinedButton(onClick = onOpenScripts, modifier = Modifier.fillMaxWidth()) { Text("Scripts & routines") }
+                BronzeOutlinedButton(onClick = onOpenIntelligence, modifier = Modifier.fillMaxWidth()) { Text("Intelligence Lab") }
             }
         }
     }
