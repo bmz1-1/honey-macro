@@ -2,7 +2,7 @@ name: Build Honey Macro APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, improvements/ci-unit-tests ]
   pull_request:
     branches: [ main, master ]
   workflow_dispatch:
