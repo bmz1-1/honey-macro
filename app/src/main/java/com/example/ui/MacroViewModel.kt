@@ -330,11 +330,7 @@ class MacroViewModel(
             return
         }
         val aspectRatio = vision.screenWidthPx.toFloat() / vision.screenHeightPx.toFloat()
-        val detectedPreset = when {
-            aspectRatio < 1.0f -> CalibrationPreset.PORTRAIT_MOBILE
-            aspectRatio >= 1.85f -> CalibrationPreset.TABLET_WIDE
-            else -> CalibrationPreset.LANDSCAPE_GAMING
-        }
+        val detectedPreset = DeviceCalibration.presetForAspectRatio(aspectRatio)
         applyCalibrationPreset(detectedPreset)
         _bannerMessage.value = "Auto calibration selected ${detectedPreset.label} for ${vision.screenWidthPx}×${vision.screenHeightPx}. Check the preview before starting."
     }
