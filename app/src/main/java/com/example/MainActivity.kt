@@ -132,6 +132,7 @@ import com.example.ui.screens.CommandCentreScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.IntelligenceScreen
 import com.example.ui.screens.ScriptingScreen
+import com.example.ui.screens.ToolkitScreen
 import com.example.ui.screens.WorldScreen
 import com.example.ui.theme.BronzeBright
 import com.example.ui.theme.BronzeDark
@@ -165,6 +166,7 @@ const val ROUTE_ANALYTICS = "analytics"
 const val ROUTE_CALIBRATION = "calibration"
 const val ROUTE_INTELLIGENCE = "intelligence"
 const val ROUTE_COMMAND = "command"
+const val ROUTE_TOOLKIT = "toolkit"
 
 private data class NavTab(
     val route: String,
@@ -180,7 +182,8 @@ private val macroNavTabs = listOf(
     NavTab(ROUTE_SCRIPTING, "Scripts", Icons.Rounded.Code, "nav_scripting"),
     NavTab(ROUTE_ANALYTICS, "Analytics", Icons.Rounded.Analytics, "nav_analytics"),
     NavTab(ROUTE_INTELLIGENCE, "Lab", Icons.Rounded.AutoAwesome, "nav_intelligence"),
-    NavTab(ROUTE_COMMAND, "Command", Icons.Rounded.Dashboard, "nav_command")
+    NavTab(ROUTE_COMMAND, "Command", Icons.Rounded.Dashboard, "nav_command"),
+    NavTab(ROUTE_TOOLKIT, "Toolkit", Icons.Rounded.AutoAwesome, "nav_toolkit")
 )
 
 class MainActivity : ComponentActivity() {
@@ -723,6 +726,29 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     onOpenWorld = { navigateToTab(ROUTE_WORLD) },
                                     onOpenCalibration = { navigateToTab(ROUTE_CALIBRATION) },
                                     onOpenAnalytics = { navigateToTab(ROUTE_ANALYTICS) }
+                                )
+                            }
+                            composable(ROUTE_TOOLKIT) {
+                                ToolkitScreen(
+                                    runtimeState = runtimeState,
+                                    calibrationConfigured = calibration != com.example.model.DeviceCalibration(),
+                                    profileCount = profiles.size,
+                                    sessionCount = sessions.size,
+                                    scriptCount = scripts.size,
+                                    onOpenCommand = { navigateToTab(ROUTE_COMMAND) },
+                                    onOpenCalibration = { navigateToTab(ROUTE_CALIBRATION) },
+                                    onOpenWorld = { navigateToTab(ROUTE_WORLD) },
+                                    onOpenAutomation = { navigateToTab(ROUTE_AUTOMATION) },
+                                    onOpenAnalytics = { navigateToTab(ROUTE_ANALYTICS) },
+                                    onOpenAccessibilitySettings = {
+                                        try {
+                                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            })
+                                        } catch (_: Exception) {
+                                            viewModel.showBanner("Open Android Settings -> Accessibility -> Honey Macro")
+                                        }
+                                    }
                                 )
                             }
                         }
