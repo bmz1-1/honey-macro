@@ -1332,7 +1332,10 @@ object MacroEngine {
                     upgradesPerformed = snapshot.upgradesPerformed,
                     driftCorrections = snapshot.driftCorrections,
                     reconnectCount = snapshot.reconnectCount,
-                    antiBanScore = snapshot.antiBanSafetyScore.toLong()
+                    antiBanScore = snapshot.antiBanSafetyScore.toLong(),
+                    eventLog = snapshot.logs.takeLast(120).map { entry ->
+                        "${entry.timestampLabel} • ${entry.category.label} • ${entry.message}"
+                    }
                 )
             )
         }
