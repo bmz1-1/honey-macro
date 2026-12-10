@@ -238,9 +238,11 @@ class MacroRepository(
                     "active" to profile.active,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
-                // Preserve the previous settings before overwriting them, so rollback is real.
+                // Snapshot the existing document before overwriting it, so rollback restores the prior state.
+                val previousData = docRef.get().await().data
+                    ?: throw IllegalStateException("The profile could not be read before saving.")
                 docRef.collection("versions").document().set(
-                    updates + mapOf("versionSavedAt" to FieldValue.serverTimestamp())
+                    previousData + mapOf("versionSavedAt" to FieldValue.serverTimestamp())
                 ).await()
                 docRef.update(updates).await()
             }
@@ -264,10 +266,8 @@ class MacroRepository(
                 .orderBy("versionSavedAt", Query.Direction.DESCENDING)
                 .limit(2)
                 .get().await()
-            val latest = versions.documents.firstOrNull()
+            val previous = versions.documents.firstOrNull()
                 ?: return Result.failure(IllegalStateException("No saved restore points exist for this profile yet."))
-            val previous = versions.documents.getOrNull(1)
-                ?: return Result.failure(IllegalStateException("There is no earlier version to restore yet."))
             val restored = previous.toObject(MacroProfile::class.java)
                 ?: return Result.failure(IllegalStateException("The saved profile version could not be read."))
             Result.success(restored.copy(id = profileId, userId = uid))
