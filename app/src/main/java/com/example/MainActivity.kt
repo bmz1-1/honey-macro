@@ -119,6 +119,7 @@ import com.example.model.MacroCatalog
 import com.example.model.MacroProfile
 import com.example.model.MacroStatus
 import com.example.service.HoneyMacroAccessibilityService
+import com.example.service.RuntimeAlertNotifier
 import com.example.ui.MacroViewModel
 import com.example.ui.UiState
 import com.example.ui.components.BronzeAccentButton
