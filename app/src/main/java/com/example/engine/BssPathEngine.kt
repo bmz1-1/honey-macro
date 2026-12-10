@@ -526,6 +526,28 @@ object BssPathEngine {
         return Math.toDegrees(atan2(dy.toDouble(), dx.toDouble())).toFloat()
     }
 
+    /**
+     * Converts the current calibrated play-area quadrant activity into a gentle
+     * direction bias. This is screen-region activity, not avatar/world position.
+     * Values are expected in NW, NE, SE, SW order and normalized to a total of 1.
+     */
+    fun adaptiveHeatAngle(activity: List<Float>, minimumSpread: Float = 0.10f): Float? {
+        if (activity.size != 4 || activity.any { !it.isFinite() || it < 0f }) return null
+        val total = activity.sum()
+        if (total <= 0.001f) return null
+        val normalized = activity.map { it / total }
+        val spread = (normalized.maxOrNull() ?: 0f) - (normalized.minOrNull() ?: 0f)
+        if (spread < minimumSpread) return null
+        val northWest = normalized[0]
+        val northEast = normalized[1]
+        val southEast = normalized[2]
+        val southWest = normalized[3]
+        val x = (northEast + southEast) - (northWest + southWest)
+        val y = (southEast + southWest) - (northWest + northEast)
+        if (kotlin.math.hypot(x.toDouble(), y.toDouble()) < 0.12) return null
+        return Math.toDegrees(atan2(y.toDouble(), x.toDouble())).toFloat()
+    }
+
     fun quadrantBiasAngle(quadrant: String): Float? = when (quadrant) {
         "NW" -> -135f
         "NE" -> -45f
