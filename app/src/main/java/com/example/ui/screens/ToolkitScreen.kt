@@ -41,10 +41,12 @@ fun ToolkitScreen(
     onOpenSetup: () -> Unit,
     onOpenTimeline: () -> Unit,
     onExportBackup: () -> Unit,
+    onImportBackup: (String) -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var search by remember { mutableStateOf("") }
+    var backupJson by remember { mutableStateOf("") }
     val checks = listOf(
         Triple("Accessibility service", runtimeState.accessibilityConnected, "Supported Android accessibility connection."),
         Triple("Screen vision", runtimeState.visionProjectionActive, "Screen observation is currently active."),
@@ -194,6 +196,26 @@ fun ToolkitScreen(
                 BronzeOutlinedButton(onClick = onOpenSetup, modifier = Modifier.fillMaxWidth()) { Text("Setup & Diagnostics") }
                 BronzeOutlinedButton(onClick = onOpenTimeline, modifier = Modifier.fillMaxWidth()) { Text("Session Timeline") }
                 BronzeOutlinedButton(onClick = onExportBackup, modifier = Modifier.fillMaxWidth()) { Text("Copy active profile backup") }
+                Text("RESTORE A BACKUP", color = HoneyGlow, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("Paste a Honey Macro JSON backup below. The app validates it before applying the saved settings.", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = backupJson,
+                    onValueChange = { backupJson = it.take(100000) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
+                    label = { Text("Backup JSON") },
+                    minLines = 4,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = CreamPrimary, unfocusedTextColor = CreamPrimary,
+                        focusedBorderColor = HoneyGold, unfocusedBorderColor = CreamMuted,
+                        focusedLabelColor = HoneyGlow, unfocusedLabelColor = CreamMuted,
+                        cursorColor = HoneyGold
+                    )
+                )
+                BronzeOutlinedButton(
+                    onClick = { if (backupJson.isNotBlank()) onImportBackup(backupJson.trim()) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Validate & restore backup") }
+                BronzeOutlinedButton(onClick = { backupJson = "" }, modifier = Modifier.fillMaxWidth()) { Text("Clear pasted backup") }
                 BronzeOutlinedButton(onClick = onOpenIntelligence, modifier = Modifier.fillMaxWidth()) { Text("Intelligence Lab") }
             }
         }
