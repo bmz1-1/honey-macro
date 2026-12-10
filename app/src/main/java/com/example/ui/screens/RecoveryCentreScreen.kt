@@ -22,6 +22,7 @@ fun RecoveryCentreScreen(
     onTogglePauseResume: () -> Unit,
     onStopSafely: () -> Unit,
     onOpenDiagnostics: () -> Unit,
+    onOpenNotificationSettings: () -> Unit,
     onCopyReport: (String) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -99,6 +100,7 @@ fun RecoveryCentreScreen(
                     Text("The macro is idle. Start it from the Command Centre when setup checks are ready.", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
                 }
                 BronzeOutlinedButton(onClick = onOpenDiagnostics, modifier = Modifier.fillMaxWidth()) { Text("Open setup diagnostics") }
+                BronzeOutlinedButton(onClick = onOpenNotificationSettings, modifier = Modifier.fillMaxWidth()) { Text("Notification permissions & settings") }
                 BronzeOutlinedButton(onClick = { onCopyReport(report) }, modifier = Modifier.fillMaxWidth()) { Text("Copy recovery report") }
             }
         }
