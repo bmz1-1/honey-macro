@@ -3,6 +3,8 @@ package com.example
 import com.example.engine.MacroScriptParser
 import com.example.engine.MacroEngine
 import com.example.model.MacroStatus
+import com.example.model.CalibrationPreset
+import com.example.model.DeviceCalibration
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -12,6 +14,26 @@ import org.junit.Test
  * See [testing documentation](http://d.android.com/tools/testing).
  */
 class ExampleUnitTest {
+  @Test
+  fun autoCalibration_detectsPortraitLayout() {
+    assertEquals(CalibrationPreset.PORTRAIT_MOBILE, DeviceCalibration.presetForAspectRatio(0.56f))
+  }
+
+  @Test
+  fun autoCalibration_detectsWideTabletLayout() {
+    assertEquals(CalibrationPreset.TABLET_WIDE, DeviceCalibration.presetForAspectRatio(2.0f))
+  }
+
+  @Test
+  fun autoCalibration_usesLandscapeForStandardWideScreen() {
+    assertEquals(CalibrationPreset.LANDSCAPE_GAMING, DeviceCalibration.presetForAspectRatio(1.78f))
+  }
+
+  @Test
+  fun autoCalibration_handlesInvalidAspectRatioSafely() {
+    assertEquals(CalibrationPreset.LANDSCAPE_GAMING, DeviceCalibration.presetForAspectRatio(0f))
+  }
+
   @Test
   fun macroRunner_waitsWhilePausedOrReconnecting() {
     assertTrue(MacroEngine.isRunnerTemporarilyBlocked(MacroStatus.PAUSED))
