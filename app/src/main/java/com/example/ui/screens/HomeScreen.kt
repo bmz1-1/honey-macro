@@ -190,15 +190,15 @@ fun HomeScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 20.dp, bottom = 130.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 124.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // 1. Sleek Hero Control Card with Subtle Honeycomb Circuit Backdrop
         item {
             Surface(
-                shape = RoundedCornerShape(22.dp),
+                shape = RoundedCornerShape(24.dp),
                 color = EspressoCard,
-                border = BorderStroke(1.25.dp, BronzeOutlineBrush),
+                border = BorderStroke(1.dp, BronzeDark.copy(alpha = 0.82f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Box(modifier = Modifier.fillMaxWidth()) {
@@ -206,7 +206,7 @@ fun HomeScreen(
                         painter = painterResource(R.drawable.img_honey_hero_banner),
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
-                        alpha = 0.24f,
+                        alpha = 0.15f,
                         modifier = Modifier.matchParentSize()
                     )
                     Box(
@@ -215,16 +215,16 @@ fun HomeScreen(
                             .background(
                                 Brush.verticalGradient(
                                     colors = listOf(
-                                        EspressoCard.copy(alpha = 0.42f),
-                                        EspressoCard.copy(alpha = 0.90f),
+                                        EspressoCard.copy(alpha = 0.62f),
+                                        EspressoCard.copy(alpha = 0.94f),
                                         EspressoCard
                                     )
                                 )
                             )
                     )
                     Column(
-                        modifier = Modifier.padding(22.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
+                        modifier = Modifier.padding(18.dp),
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
                         // Header Status & Field
                         Row(
