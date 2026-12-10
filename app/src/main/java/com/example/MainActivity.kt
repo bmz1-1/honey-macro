@@ -124,6 +124,7 @@ import com.example.ui.UiState
 import com.example.ui.components.BronzeAccentButton
 import com.example.ui.components.BronzeOutlinedButton
 import com.example.ui.components.FloatingMacroTabOverlay
+import com.example.ui.screens.AutomationStudioScreen
 import com.example.ui.screens.AnalyticsScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.AutomationScreen
@@ -167,6 +168,7 @@ const val ROUTE_CALIBRATION = "calibration"
 const val ROUTE_INTELLIGENCE = "intelligence"
 const val ROUTE_COMMAND = "command"
 const val ROUTE_TOOLKIT = "toolkit"
+const val ROUTE_STUDIO = "studio"
 
 private data class NavTab(
     val route: String,
@@ -723,6 +725,9 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     onOpenCalibration = { navigateToTab(ROUTE_CALIBRATION) },
                                     onOpenAnalytics = { navigateToTab(ROUTE_ANALYTICS) }
                                 )
+                            }
+                            composable(ROUTE_STUDIO) {
+                                AutomationStudioScreen()
                             }
                             composable(ROUTE_TOOLKIT) {
                                 ToolkitScreen(
