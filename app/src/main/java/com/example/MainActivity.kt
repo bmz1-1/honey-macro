@@ -775,6 +775,16 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     onTogglePauseResume = { viewModel.togglePauseResume(context) },
                                     onStopSafely = { viewModel.stopMacro(context) },
                                     onOpenDiagnostics = { navigateToTab(ROUTE_SETUP) },
+                                    onOpenNotificationSettings = {
+                                        try {
+                                            context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            })
+                                        } catch (_: Exception) {
+                                            viewModel.showBanner("Open Android Settings -> Apps -> Honey Macro -> Notifications")
+                                        }
+                                    },
                                     onCopyReport = { report ->
                                         try {
                                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
