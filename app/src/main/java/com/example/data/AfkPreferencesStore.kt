@@ -62,6 +62,9 @@ class AfkPreferencesStore(private val context: Context) {
         val OVERNIGHT_PROFILE_NAME = stringPreferencesKey("overnight_profile_name")
         val FLOATING_MINI_MODE = booleanPreferencesKey("floating_mini_mode")
         val FLOATING_OPACITY = floatPreferencesKey("floating_opacity")
+        val DASHBOARD_SHOW_CHECKLIST = booleanPreferencesKey("dashboard_show_checklist")
+        val DASHBOARD_SHOW_GRAPHS = booleanPreferencesKey("dashboard_show_graphs")
+        val DASHBOARD_SHOW_RECENT_ACTIVITY = booleanPreferencesKey("dashboard_show_recent_activity")
     }
 
     private fun readPrefs(prefs: Preferences): AfkPreferences = AfkPreferences(
@@ -107,7 +110,10 @@ class AfkPreferencesStore(private val context: Context) {
         dayNightProfileSwitchEnabled = prefs[Keys.DAY_NIGHT_PROFILE_SWITCH] ?: false,
         overnightProfileName = prefs[Keys.OVERNIGHT_PROFILE_NAME] ?: "",
         floatingMiniMode = prefs[Keys.FLOATING_MINI_MODE] ?: false,
-        floatingOpacity = (prefs[Keys.FLOATING_OPACITY] ?: 0.95f).coerceIn(0.35f, 1.0f)
+        floatingOpacity = (prefs[Keys.FLOATING_OPACITY] ?: 0.95f).coerceIn(0.35f, 1.0f),
+        dashboardShowChecklist = prefs[Keys.DASHBOARD_SHOW_CHECKLIST] ?: true,
+        dashboardShowGraphs = prefs[Keys.DASHBOARD_SHOW_GRAPHS] ?: true,
+        dashboardShowRecentActivity = prefs[Keys.DASHBOARD_SHOW_RECENT_ACTIVITY] ?: true
     )
 
     val preferences: Flow<AfkPreferences> = context.afkDataStore.data.map(::readPrefs)
@@ -159,6 +165,9 @@ class AfkPreferencesStore(private val context: Context) {
             prefs[Keys.OVERNIGHT_PROFILE_NAME] = updated.overnightProfileName
             prefs[Keys.FLOATING_MINI_MODE] = updated.floatingMiniMode
             prefs[Keys.FLOATING_OPACITY] = updated.floatingOpacity.coerceIn(0.35f, 1.0f)
+            prefs[Keys.DASHBOARD_SHOW_CHECKLIST] = updated.dashboardShowChecklist
+            prefs[Keys.DASHBOARD_SHOW_GRAPHS] = updated.dashboardShowGraphs
+            prefs[Keys.DASHBOARD_SHOW_RECENT_ACTIVITY] = updated.dashboardShowRecentActivity
         }
     }
 }

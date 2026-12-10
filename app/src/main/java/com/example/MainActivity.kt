@@ -119,6 +119,7 @@ import com.example.model.MacroCatalog
 import com.example.model.MacroProfile
 import com.example.model.MacroStatus
 import com.example.service.HoneyMacroAccessibilityService
+import com.example.service.RuntimeAlertNotifier
 import com.example.ui.MacroViewModel
 import com.example.ui.UiState
 import com.example.ui.components.BronzeAccentButton
@@ -135,6 +136,8 @@ import com.example.ui.screens.IntelligenceScreen
 import com.example.ui.screens.ScriptingScreen
 import com.example.ui.screens.SetupDiagnosticsScreen
 import com.example.ui.screens.SessionTimelineScreen
+import com.example.ui.screens.FieldMapperScreen
+import com.example.ui.screens.RecoveryCentreScreen
 import com.example.ui.screens.ToolkitScreen
 import com.example.ui.screens.WorldScreen
 import com.example.ui.theme.BronzeBright
@@ -173,6 +176,8 @@ const val ROUTE_TOOLKIT = "toolkit"
 const val ROUTE_STUDIO = "studio"
 const val ROUTE_SETUP = "setup"
 const val ROUTE_TIMELINE = "timeline"
+const val ROUTE_FIELD_MAPPER = "field_mapper"
+const val ROUTE_RECOVERY = "recovery"
 
 private data class NavTab(
     val route: String,
@@ -310,6 +315,26 @@ fun HoneyMacroMainShell(currentUserId: String) {
     val liveCalibrationOverlayActive by viewModel.liveCalibrationOverlayActive.collectAsStateWithLifecycle()
     val systemOverlayActive by viewModel.systemOverlayActive.collectAsStateWithLifecycle()
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
+
+    LaunchedEffect(
+        runtimeState.thermalPaused,
+        runtimeState.batteryPercent <= 15,
+        runtimeState.stuckSeconds >= 30,
+        visionState.screenFrozenDetected
+    ) {
+        if (runtimeState.thermalPaused) {
+            RuntimeAlertNotifier.show(context, "thermal", "Honey Macro paused for device temperature", "Thermal protection is active. Let the device cool before resuming.")
+        }
+        if (runtimeState.batteryPercent in 1..15) {
+            RuntimeAlertNotifier.show(context, "low_battery", "Honey Macro: low battery", "Battery is at ${runtimeState.batteryPercent}%. Check power before continuing.")
+        }
+        if (runtimeState.stuckSeconds >= 30) {
+            RuntimeAlertNotifier.show(context, "movement_stall", "Honey Macro: movement may be stuck", "The movement watchdog has not detected expected progress. Check the game screen and calibration.")
+        }
+        if (visionState.screenFrozenDetected) {
+            RuntimeAlertNotifier.show(context, "screen_frozen", "Honey Macro: screen vision stalled", "The captured screen appears frozen. Check Roblox and screen-capture permission.")
+        }
+    }
 
     val mediaProjectionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
@@ -662,6 +687,7 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     afkPreferences = afkPreferences,
                                     floatingTabState = floatingTabState,
                                     onSaveProfile = { viewModel.saveProfile(it) },
+                                    onRestorePreviousProfileVersion = viewModel::restoreLatestProfileVersion,
                                     onDeleteProfile = { viewModel.deleteProfile(it) },
                                     onApplyHivePreset = { preset -> viewModel.applyHivePreset(preset, activeProfile) },
                                     onUpdatePreferences = { viewModel.updatePreferences(it) },
@@ -739,6 +765,39 @@ fun HoneyMacroMainShell(currentUserId: String) {
                             composable(ROUTE_TIMELINE) {
                                 SessionTimelineScreen(sessions = sessions)
                             }
+                            composable(ROUTE_FIELD_MAPPER) {
+                                FieldMapperScreen(
+                                    visionState = visionState,
+                                    activeField = runtimeState.activeField
+                                )
+                            }
+                            composable(ROUTE_RECOVERY) {
+                                RecoveryCentreScreen(
+                                    runtimeState = runtimeState,
+                                    onTogglePauseResume = { viewModel.togglePauseResume(context) },
+                                    onStopSafely = { viewModel.stopMacro(context) },
+                                    onOpenDiagnostics = { navigateToTab(ROUTE_SETUP) },
+                                    onOpenNotificationSettings = {
+                                        try {
+                                            context.startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                                                putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            })
+                                        } catch (_: Exception) {
+                                            viewModel.showBanner("Open Android Settings -> Apps -> Honey Macro -> Notifications")
+                                        }
+                                    },
+                                    onCopyReport = { report ->
+                                        try {
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Honey Macro recovery report", report))
+                                            viewModel.showBanner("Recovery report copied. Review it before sharing.")
+                                        } catch (_: Exception) {
+                                            viewModel.showBanner("Could not copy recovery report")
+                                        }
+                                    }
+                                )
+                            }
                             composable(ROUTE_SETUP) {
                                 SetupDiagnosticsScreen(
                                     runtimeState = runtimeState,
@@ -764,6 +823,8 @@ fun HoneyMacroMainShell(currentUserId: String) {
                             composable(ROUTE_TOOLKIT) {
                                 ToolkitScreen(
                                     runtimeState = runtimeState,
+                                    afkPreferences = afkPreferences,
+                                    onUpdateDashboardPreferences = { updated -> viewModel.updatePreferences { updated } },
                                     calibrationConfigured = calibration != com.example.model.DeviceCalibration(),
                                     profileCount = profiles.size,
                                     sessionCount = sessions.size,
@@ -778,12 +839,17 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     onOpenStudio = { navigateToTab(ROUTE_STUDIO) },
                                     onOpenSetup = { navigateToTab(ROUTE_SETUP) },
                                     onOpenTimeline = { navigateToTab(ROUTE_TIMELINE) },
+                                    onOpenFieldMapper = { navigateToTab(ROUTE_FIELD_MAPPER) },
+                                    onOpenRecovery = { navigateToTab(ROUTE_RECOVERY) },
                                     onExportBackup = {
                                         try {
                                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Honey Macro profile backup", viewModel.exportConfigJson(activeProfile)))
                                             viewModel.showBanner("Profile backup copied to clipboard. Store it somewhere safe.")
                                         } catch (_: Exception) { viewModel.showBanner("Could not create profile backup") }
+                                    },
+                                    onImportBackup = { rawBackup ->
+                                        viewModel.importConfigJson(rawBackup, activeProfile)
                                     },
                                     onOpenAccessibilitySettings = {
                                         try {

@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.model.AfkPreferences
 import com.example.model.MacroRuntimeState
 import com.example.ui.components.BronzeOutlinedButton
 import com.example.ui.components.BronzePanelCard
@@ -26,6 +27,8 @@ private data class ToolkitFeature(val title: String, val detail: String, val sta
 @Composable
 fun ToolkitScreen(
     runtimeState: MacroRuntimeState,
+    afkPreferences: AfkPreferences,
+    onUpdateDashboardPreferences: (AfkPreferences) -> Unit,
     calibrationConfigured: Boolean,
     profileCount: Int,
     sessionCount: Int,
@@ -40,11 +43,15 @@ fun ToolkitScreen(
     onOpenStudio: () -> Unit,
     onOpenSetup: () -> Unit,
     onOpenTimeline: () -> Unit,
+    onOpenFieldMapper: () -> Unit,
+    onOpenRecovery: () -> Unit,
     onExportBackup: () -> Unit,
+    onImportBackup: (String) -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var search by remember { mutableStateOf("") }
+    var backupJson by remember { mutableStateOf("") }
     val checks = listOf(
         Triple("Accessibility service", runtimeState.accessibilityConnected, "Supported Android accessibility connection."),
         Triple("Screen vision", runtimeState.visionProjectionActive, "Screen observation is currently active."),
@@ -69,10 +76,10 @@ fun ToolkitScreen(
         ToolkitFeature("Session Analytics", "Recorded session history and performance metrics.", "Working", "analytics"),
         ToolkitFeature("Scripts & Routines", "Manage saved scripts and routine validation.", "Working", "scripts"),
         ToolkitFeature("Guided Setup & Diagnostics", "Permission checklist, live runtime diagnostics and privacy-conscious report export.", "Partially implemented", "setup"),
-        ToolkitFeature("Visual Field Mapper", "Calibrated field maps and coverage heatmaps.", "Planned"),
+        ToolkitFeature("Visual Field Mapper", "Live quadrant activity estimates from calibrated screen recognition; world-position mapping remains in development.", "Partially implemented", "field_mapper"),
         ToolkitFeature("Automation Studio", "Edit routines and validate DSL instructions with a live preview.", "Partially implemented", "studio"),
         ToolkitFeature("Session Timeline", "Chronological saved session history with honey, tokens and performance summaries.", "Working", "timeline"),
-        ToolkitFeature("Notification & Recovery Centre", "Live warnings and the recent runtime event feed.", "Partially implemented", "setup"),
+        ToolkitFeature("Notification & Recovery Centre", "Live device/runtime warnings, pause and stop controls, recent event feed and shareable recovery report.", "Partially implemented", "recovery"),
         ToolkitFeature("Profile Backups", "Copy a portable JSON backup of the active profile and settings.", "Working", "backup"),
         ToolkitFeature("Diagnostics Recorder", "Searchable, consent-based diagnostic reports.", "Planned"),
         ToolkitFeature("Update & Help Centre", "Release notes, tutorials and troubleshooting.", "Planned"),
@@ -171,6 +178,8 @@ fun ToolkitScreen(
                     "studio" -> onOpenStudio()
                     "setup" -> onOpenSetup()
                     "timeline" -> onOpenTimeline()
+                    "field_mapper" -> onOpenFieldMapper()
+                    "recovery" -> onOpenRecovery()
                     "backup" -> onExportBackup()
                 }
             } else Modifier) {
@@ -186,14 +195,58 @@ fun ToolkitScreen(
         if (filtered.isEmpty()) item { Text("No matching features. Try another search.", color = CreamMuted) }
         item {
             BronzePanelCard {
+                Text("CUSTOM HOME DASHBOARD", color = HoneyGlow, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Choose which Home sections stay visible. Changes are saved on this device.", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+                BronzeOutlinedButton(
+                    onClick = { onUpdateDashboardPreferences(afkPreferences.copy(dashboardShowChecklist = !afkPreferences.dashboardShowChecklist)) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (afkPreferences.dashboardShowChecklist) "Hide setup checklist" else "Show setup checklist") }
+                BronzeOutlinedButton(
+                    onClick = { onUpdateDashboardPreferences(afkPreferences.copy(dashboardShowGraphs = !afkPreferences.dashboardShowGraphs)) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (afkPreferences.dashboardShowGraphs) "Hide performance graphs" else "Show performance graphs") }
+                BronzeOutlinedButton(
+                    onClick = { onUpdateDashboardPreferences(afkPreferences.copy(dashboardShowRecentActivity = !afkPreferences.dashboardShowRecentActivity)) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (afkPreferences.dashboardShowRecentActivity) "Hide recent activity" else "Show recent activity") }
+                BronzeOutlinedButton(
+                    onClick = { onUpdateDashboardPreferences(afkPreferences.copy(dashboardShowChecklist = true, dashboardShowGraphs = true, dashboardShowRecentActivity = true)) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Restore default dashboard") }
+            }
+        }
+        item {
+            BronzePanelCard {
                 Text("QUICK DESTINATIONS", color = HoneyGlow, style = MaterialTheme.typography.titleMedium)
                 BronzeOutlinedButton(onClick = onOpenWorld, modifier = Modifier.fillMaxWidth()) { Text("World & field settings") }
                 BronzeOutlinedButton(onClick = onOpenAutomation, modifier = Modifier.fillMaxWidth()) { Text("Configuration & profiles") }
                 BronzeOutlinedButton(onClick = onOpenScripts, modifier = Modifier.fillMaxWidth()) { Text("Scripts & routines") }
                 BronzeOutlinedButton(onClick = onOpenStudio, modifier = Modifier.fillMaxWidth()) { Text("Automation Studio") }
                 BronzeOutlinedButton(onClick = onOpenSetup, modifier = Modifier.fillMaxWidth()) { Text("Setup & Diagnostics") }
+                BronzeOutlinedButton(onClick = onOpenRecovery, modifier = Modifier.fillMaxWidth()) { Text("Notification & Recovery Centre") }
                 BronzeOutlinedButton(onClick = onOpenTimeline, modifier = Modifier.fillMaxWidth()) { Text("Session Timeline") }
+                BronzeOutlinedButton(onClick = onOpenFieldMapper, modifier = Modifier.fillMaxWidth()) { Text("Live Field Mapper") }
                 BronzeOutlinedButton(onClick = onExportBackup, modifier = Modifier.fillMaxWidth()) { Text("Copy active profile backup") }
+                Text("RESTORE A BACKUP", color = HoneyGlow, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("Paste a Honey Macro JSON backup below. The app validates it before applying the saved settings.", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = backupJson,
+                    onValueChange = { backupJson = it.take(100000) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
+                    label = { Text("Backup JSON") },
+                    minLines = 4,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = CreamPrimary, unfocusedTextColor = CreamPrimary,
+                        focusedBorderColor = HoneyGold, unfocusedBorderColor = CreamMuted,
+                        focusedLabelColor = HoneyGlow, unfocusedLabelColor = CreamMuted,
+                        cursorColor = HoneyGold
+                    )
+                )
+                BronzeOutlinedButton(
+                    onClick = { if (backupJson.isNotBlank()) onImportBackup(backupJson.trim()) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Validate & restore backup") }
+                BronzeOutlinedButton(onClick = { backupJson = "" }, modifier = Modifier.fillMaxWidth()) { Text("Clear pasted backup") }
                 BronzeOutlinedButton(onClick = onOpenIntelligence, modifier = Modifier.fillMaxWidth()) { Text("Intelligence Lab") }
             }
         }

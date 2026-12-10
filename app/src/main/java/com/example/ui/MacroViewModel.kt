@@ -848,6 +848,23 @@ class MacroViewModel(
         }
     }
 
+    fun restoreLatestProfileVersion(profileId: String) {
+        viewModelScope.launch {
+            val snapshot = repository.restoreLatestProfileVersion(profileId)
+            snapshot.onSuccess { previous ->
+                val restored = repository.saveProfile(previous)
+                restored.onSuccess {
+                    MacroEngine.updateProfileConfig(previous)
+                    _bannerMessage.value = "Restored previous version of '${previous.name}'. The current version was retained as a new restore point."
+                }.onFailure { error ->
+                    _bannerMessage.value = error.localizedMessage ?: "Could not restore profile version"
+                }
+            }.onFailure { error ->
+                _bannerMessage.value = error.localizedMessage ?: "No previous profile version is available"
+            }
+        }
+    }
+
     fun activateProfile(profile: MacroProfile, allProfiles: List<MacroProfile>) {
         viewModelScope.launch {
             MacroEngine.updateProfileConfig(profile)

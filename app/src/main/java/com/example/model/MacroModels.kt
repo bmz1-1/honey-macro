@@ -73,6 +73,8 @@ data class MacroSession(
     val driftCorrections: Long = 0L,
     val reconnectCount: Long = 0L,
     val antiBanScore: Long = 98L,
+    // Text-only runtime event snapshot captured at stop; no screenshots or game inputs are stored.
+    val eventLog: List<String> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
@@ -217,7 +219,10 @@ data class AfkPreferences(
     val dayNightProfileSwitchEnabled: Boolean = false,
     val overnightProfileName: String = "",
     val floatingMiniMode: Boolean = false,
-    val floatingOpacity: Float = 0.95f
+    val floatingOpacity: Float = 0.95f,
+    val dashboardShowChecklist: Boolean = true,
+    val dashboardShowGraphs: Boolean = true,
+    val dashboardShowRecentActivity: Boolean = true
 )
 
 data class ScriptTemplateItem(

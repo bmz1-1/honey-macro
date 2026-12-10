@@ -1332,7 +1332,10 @@ object MacroEngine {
                     upgradesPerformed = snapshot.upgradesPerformed,
                     driftCorrections = snapshot.driftCorrections,
                     reconnectCount = snapshot.reconnectCount,
-                    antiBanScore = snapshot.antiBanSafetyScore.toLong()
+                    antiBanScore = snapshot.antiBanSafetyScore.toLong(),
+                    eventLog = snapshot.logs.takeLast(120).map { entry ->
+                        "${entry.timestampLabel} • ${entry.category.label} • ${entry.message}"
+                    }
                 )
             )
         }
@@ -2380,6 +2383,23 @@ object MacroEngine {
                         }
                     }
                     "PLACE_SPRINKLER" -> HoneyMacroAccessibilityService.instance?.dispatchSprinklerPlace()
+                    "COLLECT_TOKENS" -> {
+                        val tokenPoint = vision.nearestTokenNormalized
+                        val tokenType = vision.nearestTokenType.uppercase(Locale.ROOT)
+                        val priority = step.args["PRIORITY"] ?: activeProfile.tokenPriority
+                        if (activeProfile.autoTokenPickupEnabled && vision.projectionActive && vision.isFrameFresh() &&
+                            tokenPoint != null && isTokenAllowedByPriority(priority, tokenType)
+                        ) {
+                            HoneyMacroAccessibilityService.instance?.tapCalibratedPoint(tokenPoint, jitterPx = 5f)
+                            appendLog(LogCategory.TOKEN, "Selected $tokenType token using profile priority '$priority'.")
+                        } else {
+                            appendLog(
+                                LogCategory.TOKEN,
+                                if (tokenPoint == null || !vision.projectionActive) "Token pickup skipped: no fresh visual target."
+                                else "Nearest $tokenType token skipped by priority '$priority'."
+                            )
+                        }
+                    }
                     "USE_ITEM" -> {
                         val slot = step.args["SLOT"]?.toIntOrNull() ?: 2
                         triggerHotbarItemNow(slot)
@@ -2479,8 +2499,14 @@ object MacroEngine {
                                     when (step.category) {
                                         LogCategory.TOKEN -> {
                                             val tokenTarget = vision.nearestTokenNormalized
-                                            val heatAngle = if (world.dynamicHeatmapEnabled && vision.projectionActive && stepIdx % 3 == 2) {
-                                                BssPathEngine.quadrantBiasAngle(vision.hottestPlayQuadrant)
+                                            val heatAngle = if (
+                                                world.dynamicHeatmapEnabled &&
+                                                vision.projectionActive &&
+                                                vision.isFrameFresh() &&
+                                                stepIdx % 3 == 2
+                                            ) {
+                                                BssPathEngine.adaptiveHeatAngle(vision.quadrantActivity)
+                                                    ?: BssPathEngine.quadrantBiasAngle(vision.hottestPlayQuadrant)
                                             } else {
                                                 null
                                             }
@@ -3325,6 +3351,26 @@ object MacroEngine {
                 driftOffsetY = if (needsMicroCorrection) nextDy * 0.25f else nextDy,
                 driftCorrections = current.driftCorrections + if (needsMicroCorrection) 1L else 0L
             )
+        }
+    }
+
+    private fun isTokenAllowedByPriority(priority: String, tokenType: String): Boolean {
+        val normalized = priority.uppercase(Locale.ROOT).replace(' ', '_')
+        val type = tokenType.uppercase(Locale.ROOT)
+        if (normalized == "ALL" || normalized == "ALL_TOKENS") return type in setOf("LINK", "MYTHIC", "ABILITY", "HASTE")
+        if (normalized.contains("MYTHIC_FIRST") || normalized == "MYTHIC_PRIORITY") return type == "MYTHIC"
+        if (normalized.contains("LINK_ONLY")) return type == "LINK"
+        if (normalized.contains("ABILITY_ONLY")) return type == "ABILITY"
+        if (normalized.contains("HASTE_ONLY")) return type == "HASTE"
+        if (normalized.contains("MYTHIC_ONLY")) return type == "MYTHIC"
+        if (normalized == "LINK_AND_ABILITY") return type == "LINK" || type == "ABILITY"
+        val requested = normalized.split(Regex("[,|+_]+")).filter { it.isNotBlank() }.toSet()
+        return when (type) {
+            "LINK" -> "LINK" in requested
+            "MYTHIC" -> "MYTHIC" in requested
+            "ABILITY" -> "ABILITY" in requested
+            "HASTE" -> "HASTE" in requested
+            else -> false
         }
     }
 

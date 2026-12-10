@@ -280,6 +280,21 @@ class ExampleUnitTest {
   }
 
   @Test
+  fun adaptiveHeatAngle_usesFreshNormalizedQuadrantActivityAndRejectsWeakSignals() {
+    val northWest = com.example.engine.BssPathEngine.adaptiveHeatAngle(listOf(0.70f, 0.10f, 0.10f, 0.10f))
+    assertNotNull(northWest)
+    assertEquals(-135f, northWest!!, 0.5f)
+
+    val southEast = com.example.engine.BssPathEngine.adaptiveHeatAngle(listOf(0.05f, 0.05f, 0.85f, 0.05f))
+    assertNotNull(southEast)
+    assertEquals(45f, southEast!!, 0.5f)
+
+    assertNull(com.example.engine.BssPathEngine.adaptiveHeatAngle(listOf(0.25f, 0.25f, 0.25f, 0.25f)))
+    assertNull(com.example.engine.BssPathEngine.adaptiveHeatAngle(listOf(0f, 0f, 0f)))
+    assertNull(com.example.engine.BssPathEngine.adaptiveHeatAngle(listOf(0.2f, Float.NaN, 0.3f, 0.5f)))
+  }
+
+  @Test
   fun perFieldOverrides_roundtripsPatternAndMinutes() {
     val input = mapOf(
       "Pine Tree Forest" to com.example.model.FieldGatherOverride(
