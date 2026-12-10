@@ -52,6 +52,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Analytics
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Public
 import androidx.compose.material.icons.rounded.Tune
@@ -127,6 +128,7 @@ import com.example.ui.screens.AnalyticsScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.AutomationScreen
 import com.example.ui.screens.CalibrationScreen
+import com.example.ui.screens.CommandCentreScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.IntelligenceScreen
 import com.example.ui.screens.ScriptingScreen
@@ -162,6 +164,7 @@ const val ROUTE_SCRIPTING = "scripting"
 const val ROUTE_ANALYTICS = "analytics"
 const val ROUTE_CALIBRATION = "calibration"
 const val ROUTE_INTELLIGENCE = "intelligence"
+const val ROUTE_COMMAND = "command"
 
 private data class NavTab(
     val route: String,
@@ -176,7 +179,8 @@ private val macroNavTabs = listOf(
     NavTab(ROUTE_AUTOMATION, "Config", Icons.Rounded.Tune, "nav_automation"),
     NavTab(ROUTE_SCRIPTING, "Scripts", Icons.Rounded.Code, "nav_scripting"),
     NavTab(ROUTE_ANALYTICS, "Analytics", Icons.Rounded.Analytics, "nav_analytics"),
-    NavTab(ROUTE_INTELLIGENCE, "Lab", Icons.Rounded.AutoAwesome, "nav_intelligence")
+    NavTab(ROUTE_INTELLIGENCE, "Lab", Icons.Rounded.AutoAwesome, "nav_intelligence"),
+    NavTab(ROUTE_COMMAND, "Command", Icons.Rounded.Dashboard, "nav_command")
 )
 
 class MainActivity : ComponentActivity() {
@@ -693,6 +697,22 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     sessions = sessions,
                                     onSaveSnapshot = viewModel::logCurrentSnapshotNow,
                                     onDeleteSession = viewModel::deleteSession
+                                )
+                            }
+                            composable(ROUTE_COMMAND) {
+                                CommandCentreScreen(
+                                    runtimeState = runtimeState,
+                                    visionState = visionState,
+                                    isCalibrationConfigured = calibration != com.example.model.DeviceCalibration(),
+                                    onTogglePauseResume = {
+                                        if (runtimeState.status == MacroStatus.IDLE) {
+                                            viewModel.startMacro(context, activeProfile, selectedScript)
+                                        } else {
+                                            viewModel.togglePauseResume(context)
+                                        }
+                                    },
+                                    onStop = { viewModel.stopMacro(context) },
+                                    onOpenCalibration = { navController.navigate(ROUTE_CALIBRATION) }
                                 )
                             }
                             composable(ROUTE_INTELLIGENCE) {
