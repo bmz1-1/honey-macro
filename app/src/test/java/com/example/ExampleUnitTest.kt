@@ -51,6 +51,16 @@ class ExampleUnitTest {
   }
 
   @Test
+  fun adaptiveVisionInterval_slowsDownUnderLoadAndSpeedsUpWhenIdle() {
+    val current = 480L
+    assertEquals(600L, com.example.engine.ScreenVisionEngine.nextAdaptiveVisionInterval(current, 400L))
+    assertEquals(540L, com.example.engine.ScreenVisionEngine.nextAdaptiveVisionInterval(current, 250L))
+    assertEquals(460L, com.example.engine.ScreenVisionEngine.nextAdaptiveVisionInterval(current, 60L))
+    assertEquals(350L, com.example.engine.ScreenVisionEngine.nextAdaptiveVisionInterval(350L, 20L))
+    assertEquals(1_200L, com.example.engine.ScreenVisionEngine.nextAdaptiveVisionInterval(1_200L, 900L))
+  }
+
+  @Test
   fun visionHealth_reportsOffWaitingHealthyAndStaleStates() {
     val now = 10_000L
     assertEquals("OFF", com.example.model.VisionTelemetryState().visionHealthLabel(now))
