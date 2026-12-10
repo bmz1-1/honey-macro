@@ -219,7 +219,10 @@ data class AfkPreferences(
     val dayNightProfileSwitchEnabled: Boolean = false,
     val overnightProfileName: String = "",
     val floatingMiniMode: Boolean = false,
-    val floatingOpacity: Float = 0.95f
+    val floatingOpacity: Float = 0.95f,
+    val dashboardShowChecklist: Boolean = true,
+    val dashboardShowGraphs: Boolean = true,
+    val dashboardShowRecentActivity: Boolean = true
 )
 
 data class ScriptTemplateItem(
