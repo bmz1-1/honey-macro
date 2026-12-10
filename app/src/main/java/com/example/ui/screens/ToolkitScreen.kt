@@ -72,7 +72,7 @@ fun ToolkitScreen(
         ToolkitFeature("Visual Field Mapper", "Calibrated field maps and coverage heatmaps.", "Planned"),
         ToolkitFeature("Automation Studio", "Edit routines and validate DSL instructions with a live preview.", "Partially implemented", "studio"),
         ToolkitFeature("Session Timeline", "Chronological saved session history with honey, tokens and performance summaries.", "Working", "timeline"),
-        ToolkitFeature("Notification & Recovery Centre", "Central alerts and explainable recovery history.", "Planned"),
+        ToolkitFeature("Notification & Recovery Centre", "Live warnings and the recent runtime event feed.", "Partially implemented", "setup"),
         ToolkitFeature("Profile Backups", "Copy a portable JSON backup of the active profile and settings.", "Working", "backup"),
         ToolkitFeature("Diagnostics Recorder", "Searchable, consent-based diagnostic reports.", "Planned"),
         ToolkitFeature("Update & Help Centre", "Release notes, tutorials and troubleshooting.", "Planned"),
