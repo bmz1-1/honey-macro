@@ -274,7 +274,7 @@ class MacroRepository(
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
-            handleFirestoreError(e, OperationType.READ, "users/$uid/profiles/$profileId/versions")
+            handleFirestoreError(e, OperationType.GET, "users/$uid/profiles/$profileId/versions")
             Result.failure(e)
         }
     }
