@@ -37,6 +37,16 @@ object ScreenVisionEngine {
     @Volatile
     var visionFrameIntervalMs: Long = 480L
 
+    internal fun nextAdaptiveVisionInterval(currentIntervalMs: Long, processingMs: Long): Long {
+        val next = when {
+            processingMs > 350L -> currentIntervalMs + 120L
+            processingMs > 220L -> currentIntervalMs + 60L
+            processingMs < 90L -> currentIntervalMs - 20L
+            else -> currentIntervalMs
+        }
+        return next.coerceIn(350L, 1_200L)
+    }
+
     private var previousFingerprint: FloatArray? = null
     private var frozenSinceMs: Long = 0L
     private var nightConsecutiveFrames: Int = 0
@@ -75,6 +85,9 @@ object ScreenVisionEngine {
     }
 
     fun processCapturedBitmap(bitmap: Bitmap) {
+        // ImageReader can deliver a frame while projection is being torn down.
+        // Ignore invalid/recycled frames rather than allowing a vision crash.
+        if (bitmap.isRecycled || bitmap.width < 2 || bitmap.height < 2) return
         val startMs = System.currentTimeMillis()
         val cal = currentCalibration
 
@@ -86,6 +99,9 @@ object ScreenVisionEngine {
         val sprinklerPos = detectSprinklerAnchor(bitmap, cal.playAreaRegion)
         val frozenSec = updateFrozenWatchdog(bitmap, cal.playAreaRegion, startMs)
 
+        val processingMs = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+        visionFrameIntervalMs = nextAdaptiveVisionInterval(visionFrameIntervalMs, processingMs)
+
         _visionState.update {
             val ocrRareActive = it.rareEventLabel.startsWith("OCR:", ignoreCase = true)
             val ocrOrHsvRare = hsvRareDetected || ocrRareActive
@@ -96,6 +112,9 @@ object ScreenVisionEngine {
             }
             it.copy(
                 projectionActive = true,
+                lastFrameCapturedAtMs = startMs,
+                screenWidthPx = bitmap.width,
+                screenHeightPx = bitmap.height,
                 backpackFillPercent = bagPercent,
                 detectedTokenCount = tokenCount,
                 nearestTokenNormalized = nearestToken,
@@ -109,7 +128,7 @@ object ScreenVisionEngine {
                 hottestPlayQuadrant = hottestQuad,
                 screenFrozenSeconds = frozenSec,
                 screenFrozenDetected = frozenSec >= 45,
-                lastFrameProcessedMs = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+                lastFrameProcessedMs = processingMs
             )
         }
 

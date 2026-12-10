@@ -186,10 +186,13 @@ object MacroEngine {
         visionCollectorJob = scope.launch {
             ScreenVisionEngine.visionState.collect { vision ->
                 val worldNow = _worldState.value
-                val holdActive = worldNow.holdOnSproutOrPuff && vision.sproutOrPuffDetected
+                // A live projection can stop delivering frames without immediately stopping the service.
+                // Never make automation decisions from an old screenshot.
+                val visionUsable = vision.isFrameFresh()
+                val holdActive = worldNow.holdOnSproutOrPuff && visionUsable && vision.sproutOrPuffDetected
                 val ocrHoneyNow = vision.honeyTotalFromOcr
                 var ocrHoneyDelta = 0L
-                if (vision.projectionActive && ocrHoneyNow != null && ocrHoneyNow > 0L) {
+                if (visionUsable && ocrHoneyNow != null && ocrHoneyNow > 0L) {
                     val prev = lastOcrHoneyTotal
                     if (prev == null) {
                         lastOcrHoneyTotal = ocrHoneyNow
@@ -206,7 +209,7 @@ object MacroEngine {
                     lastOcrHoneyTotal = null
                 }
 
-                val effectiveBagPercent = if (!vision.projectionActive) {
+                val effectiveBagPercent = if (!visionUsable) {
                     _state.value.bagFillPercent
                 } else if (worldNow.backpackOcrTextMode && vision.backpackOcrFillPercent != null) {
                     vision.backpackOcrFillPercent
@@ -216,12 +219,12 @@ object MacroEngine {
                     vision.backpackOcrFillPercent ?: vision.backpackFillPercent
                 }
 
-                val amuletHint = if (vision.projectionActive && currentAfkPrefs.amuletOcrGuardEnabled) {
+                val amuletHint = if (visionUsable && currentAfkPrefs.amuletOcrGuardEnabled) {
                     vision.amuletRollRecommendation
                 } else {
                     ""
                 }
-                val roboHint = if (vision.projectionActive && currentAfkPrefs.roboCardScannerEnabled) {
+                val roboHint = if (visionUsable && currentAfkPrefs.roboCardScannerEnabled) {
                     vision.roboUpgradeRecommendation
                 } else {
                     ""
@@ -232,26 +235,26 @@ object MacroEngine {
                     lastProgressSnapshotMs = System.currentTimeMillis()
                 }
 
-                val stickerText = if (vision.projectionActive && worldNow.stickerAlertEnabled) {
+                val stickerText = if (visionUsable && worldNow.stickerAlertEnabled) {
                     vision.stickerSpottedText
                 } else {
                     ""
                 }
-                val windyField = if (vision.projectionActive) vision.windyFieldDetected else null
+                val windyField = if (visionUsable) vision.windyFieldDetected else null
 
                 _state.update { current ->
                     current.copy(
                         visionProjectionActive = vision.projectionActive,
                         bagFillPercent = effectiveBagPercent,
-                        liveHoneyOcrText = if (vision.projectionActive) vision.honeyCounterOcrRaw else "",
+                        liveHoneyOcrText = if (visionUsable) vision.honeyCounterOcrRaw else "",
                         honeyEarned = current.honeyEarned + ocrHoneyDelta,
-                        driftOffsetX = if (vision.projectionActive) vision.opticalDriftVectorX else current.driftOffsetX,
-                        driftOffsetY = if (vision.projectionActive) vision.opticalDriftVectorY else current.driftOffsetY,
-                        sproutOrPuffDetected = vision.projectionActive && vision.sproutOrPuffDetected,
+                        driftOffsetX = if (visionUsable) vision.opticalDriftVectorX else current.driftOffsetX,
+                        driftOffsetY = if (visionUsable) vision.opticalDriftVectorY else current.driftOffsetY,
+                        sproutOrPuffDetected = visionUsable && vision.sproutOrPuffDetected,
                         sproutHoldActive = vision.projectionActive && holdActive,
-                        rareEventLabel = if (vision.projectionActive) vision.rareEventLabel else "",
-                        hottestQuadrant = if (vision.projectionActive) vision.hottestPlayQuadrant else "CENTER",
-                        activeBoostOcrLabel = if (vision.projectionActive) vision.activeBoostLabel else "",
+                        rareEventLabel = if (visionUsable) vision.rareEventLabel else "",
+                        hottestQuadrant = if (visionUsable) vision.hottestPlayQuadrant else "CENTER",
+                        activeBoostOcrLabel = if (visionUsable) vision.activeBoostLabel else "",
                         amuletOcrHint = amuletHint,
                         roboCardHint = roboHint,
                         windyBeeDetected = windyField != null,
@@ -261,7 +264,7 @@ object MacroEngine {
                 }
 
                 // Wild Windy Bee OCR Chase
-                if (vision.projectionActive &&
+                if (visionUsable &&
                     worldNow.windyBeeChaseEnabled &&
                     windyField != null &&
                     !isFieldBlacklisted(windyField, worldNow) &&
@@ -308,7 +311,7 @@ object MacroEngine {
                         description = "${vision.rareEventLabel} spotted in ${_state.value.activeField}. Holding field until looted!",
                         color = 0x52D68A
                     )
-                } else if (!vision.sproutOrPuffDetected) {
+                } else if (!visionUsable || !vision.sproutOrPuffDetected) {
                     lastRareEventLogged = ""
                 }
 
@@ -2091,7 +2094,18 @@ object MacroEngine {
         itemLogs.forEach { appendLog(LogCategory.TOKEN, it) }
     }
 
+    internal fun isRunnerTemporarilyBlocked(status: MacroStatus): Boolean =
+        status == MacroStatus.PAUSED || status == MacroStatus.RECONNECTING
+
+    private suspend fun awaitRunnerReady(): Boolean {
+        while (isRunnerTemporarilyBlocked(_state.value.status)) {
+            delay(250L)
+        }
+        return _state.value.status != MacroStatus.IDLE
+    }
+
     private suspend fun claimHivePadWithAutoFallback(preferredSlot: Int, autoFallbackEnabled: Boolean): Int {
+        if (!awaitRunnerReady()) return preferredSlot
         val service = HoneyMacroAccessibilityService.instance ?: return preferredSlot
         val order = if (autoFallbackEnabled) {
             listOf(preferredSlot) + (1..6).filter { it != preferredSlot }.sortedBy { kotlin.math.abs(it - preferredSlot) }
@@ -2105,10 +2119,12 @@ object MacroEngine {
 
         service.dispatchResetCharacterAndWait()
         delay(550L)
+        if (!awaitRunnerReady()) return preferredSlot
 
         var lastSlot = order.first()
         service.dispatchWalkToHiveSlot(lastSlot)
         delay(400L)
+        if (!awaitRunnerReady()) return lastSlot
 
         var visionNow = ScreenVisionEngine.visionState.value
         var claimedSlot = lastSlot
@@ -2118,19 +2134,21 @@ object MacroEngine {
             if (!looksClaimed && visionNow.projectionActive) {
                 appendLog(LogCategory.HIVE, "Hive Slot #$preferredSlot is occupied or unavailable. Auto-scanning adjacent hive pads...")
                 for (candidate in order.drop(1)) {
-                    if (_state.value.status == MacroStatus.PAUSED || _state.value.status == MacroStatus.IDLE) break
+                    if (!awaitRunnerReady()) return lastSlot
                     _state.update {
                         it.copy(currentActionLabel = "Slot #$preferredSlot taken -> Checking Hive Slot #$candidate...")
                     }
                     service.dispatchMoveToAdjacentHiveSlot(lastSlot, candidate)
                     lastSlot = candidate
                     delay(380L)
+                    if (!awaitRunnerReady()) return lastSlot
                     visionNow = ScreenVisionEngine.visionState.value
                     if (visionNow.promptActionDetected == "CLAIM") {
                         claimedSlot = candidate
                         appendLog(LogCategory.HIVE, "Found unclaimed Hive Slot #$candidate! Claiming pad...")
                         service.dispatchConvertAtHive()
                         delay(250L)
+                        if (!awaitRunnerReady()) return lastSlot
                         service.dispatchConfirmCenterTap()
                         delay(400L)
                         break
@@ -2139,16 +2157,19 @@ object MacroEngine {
             } else if (!visionNow.projectionActive) {
                 service.dispatchConvertAtHive()
                 delay(300L)
+                if (!awaitRunnerReady()) return lastSlot
                 service.dispatchConfirmCenterTap()
                 delay(350L)
             }
         } else {
             service.dispatchConvertAtHive()
             delay(300L)
+            if (!awaitRunnerReady()) return lastSlot
             service.dispatchConfirmCenterTap()
             delay(350L)
         }
 
+        if (!awaitRunnerReady()) return claimedSlot
         service.holdJoystickWalk(angleDeg = -90f, durationMs = 400L, useBezier = true)
         delay(250L)
 
@@ -2179,11 +2200,14 @@ object MacroEngine {
                 )
             }
             delay(8500L) // Wait 8.5 seconds for Roblox game to load in
+            if (!awaitRunnerReady()) return@launch
             claimHivePadWithAutoFallback(
                 preferredSlot = currentAfkPrefs.hiveSlot,
                 autoFallbackEnabled = currentAfkPrefs.autoClaimAnyAvailableHive
             )
+            if (!awaitRunnerReady()) return@launch
             delay(500L)
+            if (!awaitRunnerReady()) return@launch
 
             if (_worldState.value.autoPathingEnabled) {
                 walkHiveToFieldAndPlaceSprinkler(currentTargetField)
@@ -2882,9 +2906,11 @@ object MacroEngine {
                 service.holdJoystickWalk(leg.angleDeg, scaledMs, activeProfile.bezierCurvePaths)
                 if (leg.gliderDoubleTap) {
                     delay(190L)
+                    if (!awaitRunnerReady()) return
                     service.dispatchDoubleJumpGlider()
                 } else if (leg.jump) {
                     delay(220L)
+                    if (!awaitRunnerReady()) return
                     service.dispatchJumpTap()
                 }
             }
@@ -2934,7 +2960,7 @@ object MacroEngine {
             currentAfkPrefs.hiveSlot
         )
         for (leg in route) {
-            if (_state.value.status == MacroStatus.PAUSED || _state.value.status == MacroStatus.IDLE) return
+            if (!awaitRunnerReady()) return
             _state.update { it.copy(currentActionLabel = "Pathing: ${leg.label}") }
             val scaledMs = (leg.durationMs * speedScale).roundToLong().coerceIn(250L, 2800L)
             HoneyMacroAccessibilityService.instance?.let { service ->
@@ -2951,6 +2977,7 @@ object MacroEngine {
         }
 
         if (_worldState.value.autoSprinklerEnabled) {
+            if (!awaitRunnerReady()) return
             HoneyMacroAccessibilityService.instance?.dispatchSprinklerPlace()
             appendLog(LogCategory.FARM, "Placed ${_worldState.value.sprinklerType} in $fieldName.")
             delay(350L)

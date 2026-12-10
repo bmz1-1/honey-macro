@@ -631,6 +631,7 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     customRoutes = customRoutes,
                                     onUpdateCalibration = viewModel::updateCalibration,
                                     onApplyPreset = viewModel::applyCalibrationPreset,
+                                    onAutoCalibrate = viewModel::autoCalibrateFromScreenVision,
                                     onToggleVisionProjection = toggleScreenVision,
                                     onToggleLiveOverlay = viewModel::toggleLiveCalibrationOverlay,
                                     onTestTarget = viewModel::testCalibrationTarget,

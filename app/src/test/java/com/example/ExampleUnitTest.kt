@@ -1,6 +1,10 @@
 package com.example
 
 import com.example.engine.MacroScriptParser
+import com.example.engine.MacroEngine
+import com.example.model.MacroStatus
+import com.example.model.CalibrationPreset
+import com.example.model.DeviceCalibration
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -10,6 +14,71 @@ import org.junit.Test
  * See [testing documentation](http://d.android.com/tools/testing).
  */
 class ExampleUnitTest {
+  @Test
+  fun autoCalibration_detectsPortraitLayout() {
+    assertEquals(CalibrationPreset.PORTRAIT_MOBILE, DeviceCalibration.presetForAspectRatio(0.56f))
+  }
+
+  @Test
+  fun autoCalibration_detectsWideTabletLayout() {
+    assertEquals(CalibrationPreset.TABLET_WIDE, DeviceCalibration.presetForAspectRatio(2.0f))
+  }
+
+  @Test
+  fun autoCalibration_usesLandscapeForStandardWideScreen() {
+    assertEquals(CalibrationPreset.LANDSCAPE_GAMING, DeviceCalibration.presetForAspectRatio(1.78f))
+  }
+
+  @Test
+  fun autoCalibration_handlesInvalidAspectRatioSafely() {
+    assertEquals(CalibrationPreset.LANDSCAPE_GAMING, DeviceCalibration.presetForAspectRatio(0f))
+  }
+
+  @Test
+  fun visionFrameFreshness_rejectsInactiveMissingAndOldFrames() {
+    val now = 10_000L
+    val fresh = com.example.model.VisionTelemetryState(
+      projectionActive = true,
+      lastFrameCapturedAtMs = 8_000L
+    )
+    val stale = fresh.copy(lastFrameCapturedAtMs = 7_000L)
+    val inactive = fresh.copy(projectionActive = false)
+
+    assertTrue(fresh.isFrameFresh(now, 2_500L))
+    assertFalse(stale.isFrameFresh(now, 2_500L))
+    assertFalse(inactive.isFrameFresh(now, 2_500L))
+    assertFalse(fresh.copy(lastFrameCapturedAtMs = 0L).isFrameFresh(now, 2_500L))
+  }
+
+  @Test
+  fun adaptiveVisionInterval_slowsDownUnderLoadAndSpeedsUpWhenIdle() {
+    val current = 480L
+    assertEquals(600L, com.example.engine.ScreenVisionEngine.nextAdaptiveVisionInterval(current, 400L))
+    assertEquals(540L, com.example.engine.ScreenVisionEngine.nextAdaptiveVisionInterval(current, 250L))
+    assertEquals(460L, com.example.engine.ScreenVisionEngine.nextAdaptiveVisionInterval(current, 60L))
+    assertEquals(350L, com.example.engine.ScreenVisionEngine.nextAdaptiveVisionInterval(350L, 20L))
+    assertEquals(1_200L, com.example.engine.ScreenVisionEngine.nextAdaptiveVisionInterval(1_200L, 900L))
+  }
+
+  @Test
+  fun visionHealth_reportsOffWaitingHealthyAndStaleStates() {
+    val now = 10_000L
+    assertEquals("OFF", com.example.model.VisionTelemetryState().visionHealthLabel(now))
+    val active = com.example.model.VisionTelemetryState(projectionActive = true)
+    assertEquals("WAITING FOR FIRST FRAME", active.visionHealthLabel(now))
+    assertEquals("HEALTHY", active.copy(lastFrameCapturedAtMs = 8_000L).visionHealthLabel(now))
+    assertEquals("STALE FRAME", active.copy(lastFrameCapturedAtMs = 7_000L).visionHealthLabel(now))
+    assertEquals("CLOCK MISMATCH", active.copy(lastFrameCapturedAtMs = 10_001L).visionHealthLabel(now))
+  }
+
+  @Test
+  fun macroRunner_waitsWhilePausedOrReconnecting() {
+    assertTrue(MacroEngine.isRunnerTemporarilyBlocked(MacroStatus.PAUSED))
+    assertTrue(MacroEngine.isRunnerTemporarilyBlocked(MacroStatus.RECONNECTING))
+    assertFalse(MacroEngine.isRunnerTemporarilyBlocked(MacroStatus.RUNNING))
+    assertFalse(MacroEngine.isRunnerTemporarilyBlocked(MacroStatus.IDLE))
+  }
+
   @Test
   fun addition_isCorrect() {
     assertEquals(4, 2 + 2)

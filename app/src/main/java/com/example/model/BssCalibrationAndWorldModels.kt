@@ -69,6 +69,13 @@ data class DeviceCalibration(
     }
 
     companion object {
+        fun presetForAspectRatio(aspectRatio: Float): CalibrationPreset = when {
+            !aspectRatio.isFinite() || aspectRatio <= 0f -> CalibrationPreset.LANDSCAPE_GAMING
+            aspectRatio < 1.0f -> CalibrationPreset.PORTRAIT_MOBILE
+            aspectRatio >= 1.85f -> CalibrationPreset.TABLET_WIDE
+            else -> CalibrationPreset.LANDSCAPE_GAMING
+        }
+
         fun forPreset(preset: CalibrationPreset): DeviceCalibration = when (preset) {
             CalibrationPreset.LANDSCAPE_GAMING -> DeviceCalibration(preset = preset)
             CalibrationPreset.PORTRAIT_MOBILE -> DeviceCalibration(
@@ -117,6 +124,8 @@ data class DeviceCalibration(
 
 data class VisionTelemetryState(
     val projectionActive: Boolean = false,
+    val screenWidthPx: Int = 0,
+    val screenHeightPx: Int = 0,
     val backpackFillPercent: Int = 0,
     val backpackOcrFractionText: String = "",
     val backpackOcrFillPercent: Int? = null,
@@ -154,8 +163,29 @@ data class VisionTelemetryState(
     val windyFieldDetected: String? = null,
     val stickerSpottedText: String = "",
     val nectarOcrSummary: String = "",
-    val lastFrameProcessedMs: Long = 0L
-)
+    val lastFrameProcessedMs: Long = 0L,
+    val lastFrameCapturedAtMs: Long = 0L
+) {
+    fun frameAgeMs(nowMs: Long = System.currentTimeMillis()): Long? {
+        if (lastFrameCapturedAtMs <= 0L) return null
+        return nowMs - lastFrameCapturedAtMs
+    }
+
+    fun isFrameFresh(nowMs: Long = System.currentTimeMillis(), maxAgeMs: Long = 2_500L): Boolean {
+        val ageMs = frameAgeMs(nowMs) ?: return false
+        return projectionActive && ageMs in 0L..maxAgeMs
+    }
+
+    fun visionHealthLabel(nowMs: Long = System.currentTimeMillis()): String {
+        if (!projectionActive) return "OFF"
+        val ageMs = frameAgeMs(nowMs) ?: return "WAITING FOR FIRST FRAME"
+        return when {
+            ageMs < 0L -> "CLOCK MISMATCH"
+            ageMs <= 2_500L -> "HEALTHY"
+            else -> "STALE FRAME"
+        }
+    }
+}
 
 data class PlanterSlot(
     val slotIndex: Int,

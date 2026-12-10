@@ -97,6 +97,7 @@ fun CalibrationScreen(
     customRoutes: Map<String, List<PathStep>> = emptyMap(),
     onUpdateCalibration: (DeviceCalibration) -> Unit,
     onApplyPreset: (CalibrationPreset) -> Unit,
+    onAutoCalibrate: () -> Unit = {},
     onToggleVisionProjection: () -> Unit,
     onToggleLiveOverlay: () -> Unit = {},
     onTestTarget: (CalibrationTarget) -> Unit,
@@ -215,6 +216,16 @@ fun CalibrationScreen(
                     color = if (visionState.questCompleteDetected) EmeraldSafe else CreamSecondary
                 )
 
+                Text(
+                    text = "Vision health: ${visionState.visionHealthLabel()} • Last frame: ${visionState.frameAgeMs()?.let { "${it.coerceAtLeast(0L)}ms ago" } ?: "not received"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = when (visionState.visionHealthLabel()) {
+                        "HEALTHY" -> EmeraldSafe
+                        "STALE FRAME", "CLOCK MISMATCH" -> CoralAlert
+                        else -> CreamSecondary
+                    }
+                )
+
                 if (visionState.projectionActive) {
                     Spacer(Modifier.height(6.dp))
                     FlowRow(
@@ -301,6 +312,29 @@ fun CalibrationScreen(
                     style = MaterialTheme.typography.labelSmall,
                     color = BronzeBright
                 )
+                Spacer(Modifier.height(8.dp))
+                BronzeAccentButton(
+                    onClick = onAutoCalibrate,
+                    accentColor = HoneyGold,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("calibration_auto_detect_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.CenterFocusStrong,
+                        contentDescription = "Automatically detect screen layout",
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text("Auto Detect Screen Layout")
+                }
+                if (visionState.screenWidthPx > 0 && visionState.screenHeightPx > 0) {
+                    Text(
+                        text = "Live capture: ${visionState.screenWidthPx} × ${visionState.screenHeightPx}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CreamSecondary
+                    )
+                }
                 Spacer(Modifier.height(8.dp))
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
