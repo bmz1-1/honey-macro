@@ -299,7 +299,7 @@ object ScreenVisionEngine {
         val hsv = FloatArray(3)
 
         var count = 0
-        var bestScore = -1f
+        var bestScore = Float.NEGATIVE_INFINITY
         var bestPoint: ScreenPoint? = null
         var bestType = "NONE"
 
@@ -337,17 +337,15 @@ object ScreenVisionEngine {
                         quadrantHeat[qIdx] += 1f
 
                         val distNorm = (abs(x - bitmap.width * 0.5f) + abs(y - bitmap.height * 0.5f)) / bitmap.width.toFloat()
-                        val priorityBonus = when (tokenType) {
-                            "LINK" -> 2.4f
-                            "MYTHIC" -> 2.2f
-                            "ABILITY" -> 1.5f
-                            else -> 1.0f
-                        }
-                        val score = priorityBonus - distNorm
-                        if (score > bestScore) {
-                            bestScore = score
-                            bestPoint = ScreenPoint(x.toFloat() / bitmap.width, y.toFloat() / bitmap.height)
-                            bestType = tokenType
+                        // Keep the heatmap broad, but only nominate pickup targets allowed by the active profile.
+                        if (isTokenAllowedByProfile(tokenType, activeProfileForOcr.tokenPriority)) {
+                            // Nearest-to-screen-centre allowed target wins; type is no longer given a hidden fixed bias.
+                            val score = -distNorm
+                            if (score > bestScore) {
+                                bestScore = score
+                                bestPoint = ScreenPoint(x.toFloat() / bitmap.width, y.toFloat() / bitmap.height)
+                                bestType = tokenType
+                            }
                         }
                     }
                 }
@@ -383,6 +381,15 @@ object ScreenVisionEngine {
             nearestType = bestType,
             hottestQuadrant = hottestQuad
         )
+    }
+
+    private fun isTokenAllowedByProfile(tokenType: String, priority: String): Boolean {
+        return when (priority.uppercase()) {
+            "ALL_TOKENS" -> tokenType in setOf("LINK", "MYTHIC", "ABILITY", "HASTE")
+            "MYTHIC_PRIORITY" -> tokenType == "MYTHIC"
+            "LINK_AND_ABILITY" -> tokenType == "LINK" || tokenType == "ABILITY"
+            else -> tokenType == "LINK" || tokenType == "ABILITY"
+        }
     }
 
     private fun estimateOpticalPerimeterDrift(
