@@ -136,6 +136,7 @@ import com.example.ui.screens.ScriptingScreen
 import com.example.ui.screens.SetupDiagnosticsScreen
 import com.example.ui.screens.SessionTimelineScreen
 import com.example.ui.screens.FieldMapperScreen
+import com.example.ui.screens.RecoveryCentreScreen
 import com.example.ui.screens.ToolkitScreen
 import com.example.ui.screens.WorldScreen
 import com.example.ui.theme.BronzeBright
@@ -175,6 +176,7 @@ const val ROUTE_STUDIO = "studio"
 const val ROUTE_SETUP = "setup"
 const val ROUTE_TIMELINE = "timeline"
 const val ROUTE_FIELD_MAPPER = "field_mapper"
+const val ROUTE_RECOVERY = "recovery"
 
 private data class NavTab(
     val route: String,
@@ -747,6 +749,23 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     activeField = runtimeState.activeField
                                 )
                             }
+                            composable(ROUTE_RECOVERY) {
+                                RecoveryCentreScreen(
+                                    runtimeState = runtimeState,
+                                    onTogglePauseResume = { viewModel.togglePauseResume(context) },
+                                    onStopSafely = { viewModel.stopMacro(context) },
+                                    onOpenDiagnostics = { navigateToTab(ROUTE_SETUP) },
+                                    onCopyReport = { report ->
+                                        try {
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Honey Macro recovery report", report))
+                                            viewModel.showBanner("Recovery report copied. Review it before sharing.")
+                                        } catch (_: Exception) {
+                                            viewModel.showBanner("Could not copy recovery report")
+                                        }
+                                    }
+                                )
+                            }
                             composable(ROUTE_SETUP) {
                                 SetupDiagnosticsScreen(
                                     runtimeState = runtimeState,
@@ -787,6 +806,7 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     onOpenSetup = { navigateToTab(ROUTE_SETUP) },
                                     onOpenTimeline = { navigateToTab(ROUTE_TIMELINE) },
                                     onOpenFieldMapper = { navigateToTab(ROUTE_FIELD_MAPPER) },
+                                    onOpenRecovery = { navigateToTab(ROUTE_RECOVERY) },
                                     onExportBackup = {
                                         try {
                                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
