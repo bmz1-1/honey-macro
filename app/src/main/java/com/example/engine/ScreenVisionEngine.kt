@@ -35,7 +35,6 @@ object ScreenVisionEngine {
     private var lastOcrTimestampMs = 0L
 
     @Volatile
-    @Volatile
     var visionFrameIntervalMs: Long = 480L
 
     internal fun nextAdaptiveVisionInterval(currentIntervalMs: Long, processingMs: Long): Long {
