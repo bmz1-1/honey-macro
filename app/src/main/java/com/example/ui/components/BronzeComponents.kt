@@ -89,7 +89,7 @@ fun BronzePrimaryButton(
         onClick = onClick,
         enabled = enabled,
         shape = CleanButtonShape,
-        border = BorderStroke(borderWidth, BronzeOutlineBrush),
+        border = BorderStroke(borderWidth, BronzeDark.copy(alpha = 0.72f)),
         colors = ButtonDefaults.buttonColors(
             containerColor = containerColor,
             contentColor = contentColor,
@@ -210,7 +210,7 @@ fun BronzeIconActionButton(
         onClick = onClick,
         shape = HoneycombShape,
         color = containerColor,
-        border = BorderStroke(1.5.dp, BronzeOutlineBrush),
+        border = BorderStroke(1.dp, BronzeDark.copy(alpha = 0.75f)),
         modifier = modifier
             .minimumInteractiveComponentSize()
             .size(size)
@@ -235,16 +235,12 @@ fun BronzePanelCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(22.dp),
         color = containerColor,
-        tonalElevation = if (highlighted) 4.dp else 1.dp,
+        tonalElevation = if (highlighted) 3.dp else 0.dp,
         border = BorderStroke(
-            width = if (highlighted) 1.5.dp else 1.dp,
-            brush = if (highlighted) {
-                BronzeOutlineBrush
-            } else {
-                Brush.linearGradient(listOf(BronzeDark.copy(alpha = 0.85f), BronzePrimary.copy(alpha = 0.45f)))
-            }
+            width = 1.dp,
+            brush = Brush.linearGradient(listOf(BronzeDark.copy(alpha = 0.72f), BronzePrimary.copy(alpha = 0.28f)))
         ),
         modifier = modifier.fillMaxWidth()
     ) {
