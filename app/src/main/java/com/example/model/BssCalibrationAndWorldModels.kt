@@ -166,9 +166,24 @@ data class VisionTelemetryState(
     val lastFrameProcessedMs: Long = 0L,
     val lastFrameCapturedAtMs: Long = 0L
 ) {
+    fun frameAgeMs(nowMs: Long = System.currentTimeMillis()): Long? {
+        if (lastFrameCapturedAtMs <= 0L) return null
+        return nowMs - lastFrameCapturedAtMs
+    }
+
     fun isFrameFresh(nowMs: Long = System.currentTimeMillis(), maxAgeMs: Long = 2_500L): Boolean {
-        val ageMs = nowMs - lastFrameCapturedAtMs
-        return projectionActive && lastFrameCapturedAtMs > 0L && ageMs in 0L..maxAgeMs
+        val ageMs = frameAgeMs(nowMs) ?: return false
+        return projectionActive && ageMs in 0L..maxAgeMs
+    }
+
+    fun visionHealthLabel(nowMs: Long = System.currentTimeMillis()): String {
+        if (!projectionActive) return "OFF"
+        val ageMs = frameAgeMs(nowMs) ?: return "WAITING FOR FIRST FRAME"
+        return when {
+            ageMs < 0L -> "CLOCK MISMATCH"
+            ageMs <= 2_500L -> "HEALTHY"
+            else -> "STALE FRAME"
+        }
     }
 }
 
