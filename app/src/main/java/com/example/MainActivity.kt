@@ -743,6 +743,7 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     onOpenAnalytics = { navigateToTab(ROUTE_ANALYTICS) },
                                     onOpenScripts = { navigateToTab(ROUTE_SCRIPTING) },
                                     onOpenIntelligence = { navigateToTab(ROUTE_INTELLIGENCE) },
+                                    onOpenStudio = { navigateToTab(ROUTE_STUDIO) },
                                     onOpenAccessibilitySettings = {
                                         try {
                                             context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
