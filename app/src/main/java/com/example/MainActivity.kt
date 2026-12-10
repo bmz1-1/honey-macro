@@ -315,6 +315,26 @@ fun HoneyMacroMainShell(currentUserId: String) {
     val systemOverlayActive by viewModel.systemOverlayActive.collectAsStateWithLifecycle()
     val bannerMessage by viewModel.bannerMessage.collectAsStateWithLifecycle()
 
+    LaunchedEffect(
+        runtimeState.thermalPaused,
+        runtimeState.batteryPercent <= 15,
+        runtimeState.stuckSeconds >= 30,
+        visionState.screenFrozenDetected
+    ) {
+        if (runtimeState.thermalPaused) {
+            RuntimeAlertNotifier.show(context, "thermal", "Honey Macro paused for device temperature", "Thermal protection is active. Let the device cool before resuming.")
+        }
+        if (runtimeState.batteryPercent in 1..15) {
+            RuntimeAlertNotifier.show(context, "low_battery", "Honey Macro: low battery", "Battery is at ${runtimeState.batteryPercent}%. Check power before continuing.")
+        }
+        if (runtimeState.stuckSeconds >= 30) {
+            RuntimeAlertNotifier.show(context, "movement_stall", "Honey Macro: movement may be stuck", "The movement watchdog has not detected expected progress. Check the game screen and calibration.")
+        }
+        if (visionState.screenFrozenDetected) {
+            RuntimeAlertNotifier.show(context, "screen_frozen", "Honey Macro: screen vision stalled", "The captured screen appears frozen. Check Roblox and screen-capture permission.")
+        }
+    }
+
     val mediaProjectionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.StartActivityForResult()
     ) { result ->
