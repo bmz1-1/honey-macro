@@ -38,26 +38,26 @@ fun SetupDiagnosticsScreen(
         if (!runtimeState.visionProjectionActive) add("Screen vision is inactive; OCR-dependent features may be unavailable.")
         if (!calibrationConfigured) add("No non-default calibration has been detected.")
         if (runtimeState.thermalPaused) add("Thermal protection currently reports a pause.")
-        if (runtimeState.batteryPercent in 1..20) add("Battery is low (\${runtimeState.batteryPercent}%).")
-        if (runtimeState.stuckSeconds >= 20) add("Movement watchdog reports a possible stall (\${runtimeState.stuckSeconds}s).")
-        if (runtimeState.watchdogPingMs > 500) add("Runtime watchdog latency is elevated (\${runtimeState.watchdogPingMs}ms).")
+        if (runtimeState.batteryPercent in 1..20) add("Battery is low (${runtimeState.batteryPercent}%).")
+        if (runtimeState.stuckSeconds >= 20) add("Movement watchdog reports a possible stall (${runtimeState.stuckSeconds}s).")
+        if (runtimeState.watchdogPingMs > 500) add("Runtime watchdog latency is elevated (${runtimeState.watchdogPingMs}ms).")
     }
     val report = buildString {
         appendLine("HONEY MACRO DIAGNOSTIC SNAPSHOT")
-        appendLine("Status: \${runtimeState.status}")
-        appendLine("Profile: \${runtimeState.activeProfileName}")
-        appendLine("Field: \${runtimeState.activeField}")
-        appendLine("Action: \${runtimeState.currentActionLabel}")
-        appendLine("Accessibility: \${runtimeState.accessibilityConnected}")
-        appendLine("Vision: \${runtimeState.visionProjectionActive}")
-        appendLine("Battery: \${runtimeState.batteryPercent}%")
-        appendLine("Temperature: \${runtimeState.batteryTempC} C")
-        appendLine("Thermal paused: \${runtimeState.thermalPaused}")
-        appendLine("Watchdog ping: \${runtimeState.watchdogPingMs}ms")
-        appendLine("Stuck timer: \${runtimeState.stuckSeconds}s")
-        appendLine("Bag fill: \${runtimeState.bagFillPercent}%")
-        appendLine("Loops: \${runtimeState.loopCountCompleted}")
-        appendLine("Elapsed: \${runtimeState.elapsedSeconds}s")
+        appendLine("Status: ${runtimeState.status}")
+        appendLine("Profile: ${runtimeState.activeProfileName}")
+        appendLine("Field: ${runtimeState.activeField}")
+        appendLine("Action: ${runtimeState.currentActionLabel}")
+        appendLine("Accessibility: ${runtimeState.accessibilityConnected}")
+        appendLine("Vision: ${runtimeState.visionProjectionActive}")
+        appendLine("Battery: ${runtimeState.batteryPercent}%")
+        appendLine("Temperature: ${runtimeState.batteryTempC} C")
+        appendLine("Thermal paused: ${runtimeState.thermalPaused}")
+        appendLine("Watchdog ping: ${runtimeState.watchdogPingMs}ms")
+        appendLine("Stuck timer: ${runtimeState.stuckSeconds}s")
+        appendLine("Bag fill: ${runtimeState.bagFillPercent}%")
+        appendLine("Loops: ${runtimeState.loopCountCompleted}")
+        appendLine("Elapsed: ${runtimeState.elapsedSeconds}s")
         appendLine("Warnings:")
         warnings.forEach { appendLine("- $it") }
         appendLine("Generated locally by Honey Macro. Review before sharing.")
@@ -77,7 +77,7 @@ fun SetupDiagnosticsScreen(
             Text("GUIDED SETUP", color = HoneyGlow, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             checks.forEachIndexed { index, item ->
                 Row(modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(if (item.second) "✓" else "\${index + 1}.", color = if (item.second) EmeraldSafe else HoneyGold, fontWeight = FontWeight.Bold)
+                    Text(if (item.second) "✓" else "${index + 1}.", color = if (item.second) EmeraldSafe else HoneyGold, fontWeight = FontWeight.Bold)
                     Column(Modifier.weight(1f)) {
                         Text(item.first, color = CreamPrimary, style = MaterialTheme.typography.bodyMedium)
                         Text(if (item.second) "Detected and ready" else "Needs attention or configuration", color = CreamMuted, style = MaterialTheme.typography.bodySmall)
@@ -91,17 +91,17 @@ fun SetupDiagnosticsScreen(
         BronzePanelCard {
             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Text("LIVE DIAGNOSTICS", color = HoneyGlow, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                Text("\${warnings.size} warnings", color = if (warnings.isEmpty()) EmeraldSafe else HoneyGold, style = MaterialTheme.typography.labelMedium)
+                Text("${warnings.size} warnings", color = if (warnings.isEmpty()) EmeraldSafe else HoneyGold, style = MaterialTheme.typography.labelMedium)
             }
             val metrics = listOf(
                 "Runtime" to runtimeState.status.name,
                 "Current action" to runtimeState.currentActionLabel,
                 "Active field" to runtimeState.activeField,
-                "Battery" to "\${runtimeState.batteryPercent}%",
-                "Device temperature" to "\${runtimeState.batteryTempC}°C",
-                "Watchdog latency" to "\${runtimeState.watchdogPingMs} ms",
-                "Bag fill" to "\${runtimeState.bagFillPercent}%",
-                "Session duration" to "\${runtimeState.elapsedSeconds}s",
+                "Battery" to "${runtimeState.batteryPercent}%",
+                "Device temperature" to "${runtimeState.batteryTempC}°C",
+                "Watchdog latency" to "${runtimeState.watchdogPingMs} ms",
+                "Bag fill" to "${runtimeState.bagFillPercent}%",
+                "Session duration" to "${runtimeState.elapsedSeconds}s",
                 "Completed loops" to runtimeState.loopCountCompleted.toString(),
                 "Collected tokens" to runtimeState.tokensCollected.toString(),
                 "Drift corrections" to runtimeState.driftCorrections.toString(),
