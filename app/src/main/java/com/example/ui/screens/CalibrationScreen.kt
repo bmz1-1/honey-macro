@@ -216,6 +216,16 @@ fun CalibrationScreen(
                     color = if (visionState.questCompleteDetected) EmeraldSafe else CreamSecondary
                 )
 
+                Text(
+                    text = "Vision health: ${visionState.visionHealthLabel()} • Last frame: ${visionState.frameAgeMs()?.let { "${it.coerceAtLeast(0L)}ms ago" } ?: "not received"}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = when (visionState.visionHealthLabel()) {
+                        "HEALTHY" -> EmeraldSafe
+                        "STALE FRAME", "CLOCK MISMATCH" -> CoralAlert
+                        else -> CreamSecondary
+                    }
+                )
+
                 if (visionState.projectionActive) {
                     Spacer(Modifier.height(6.dp))
                     FlowRow(
