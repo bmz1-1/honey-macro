@@ -164,7 +164,7 @@ fun BronzeChipButton(
 ) {
     val shape = CleanChipShape
     val bg = if (selected) BronzeSubtleBg else EspressoCard
-    val borderColor = if (selected) BronzeOutlineBrush else Brush.linearGradient(listOf(BronzeDark, BronzePrimary.copy(alpha = 0.55f)))
+    val borderColor = if (selected) Brush.linearGradient(listOf(BronzePrimary.copy(alpha = 0.85f), BronzeDark)) else Brush.linearGradient(listOf(BronzeDark.copy(alpha = 0.55f), BronzeDark.copy(alpha = 0.35f)))
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -173,7 +173,7 @@ fun BronzeChipButton(
             .minimumInteractiveComponentSize()
             .clip(shape)
             .background(bg)
-            .border(if (selected) 1.5.dp else 1.dp, borderColor, shape)
+            .border(if (selected) 1.25.dp else 0.75.dp, borderColor, shape)
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
@@ -235,13 +235,10 @@ fun BronzePanelCard(
     content: @Composable ColumnScope.() -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(22.dp),
+        shape = RoundedCornerShape(20.dp),
         color = containerColor,
-        tonalElevation = if (highlighted) 3.dp else 0.dp,
-        border = BorderStroke(
-            width = 1.dp,
-            brush = Brush.linearGradient(listOf(BronzeDark.copy(alpha = 0.72f), BronzePrimary.copy(alpha = 0.28f)))
-        ),
+        tonalElevation = if (highlighted) 2.dp else 0.dp,
+        border = BorderStroke(1.dp, BronzeDark.copy(alpha = 0.48f)),
         modifier = modifier.fillMaxWidth()
     ) {
         Column(

@@ -185,9 +185,16 @@ fun AutomationScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 130.dp),
-        verticalArrangement = Arrangement.spacedBy(18.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 124.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                Text("SETTINGS", style = MaterialTheme.typography.headlineSmall, color = CreamPrimary, fontWeight = FontWeight.Bold)
+                Text("Tune your field strategy, automation and device behaviour.", style = MaterialTheme.typography.bodySmall, color = CreamSecondary)
+            }
+        }
+
         // 1. Clean Profile Header & Save Bar
         item {
             BronzePanelCard(highlighted = hasUnsavedChanges) {
@@ -309,6 +316,16 @@ fun AutomationScreen(
                     )
                 }
             }
+        }
+
+        item {
+            val sectionDescription = when (selectedSection) {
+                ConfigSection.FIELD -> "Choose where to farm and how movement is organised."
+                ConfigSection.LOOPS -> "Control gathering cycles, conversion timing and repeat behaviour."
+                ConfigSection.SHIELD -> "Configure drift protection and safeguards that keep runs stable."
+                ConfigSection.SYSTEM -> "Manage overlays, notifications, backups and connected services."
+            }
+            Text(sectionDescription, style = MaterialTheme.typography.bodySmall, color = CreamSecondary, modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp, vertical = 1.dp))
         }
 
         // 3. Section Content
@@ -1923,14 +1940,18 @@ private fun SettingSwitchRow(
     onCheckedChange: (Boolean) -> Unit,
     switchTestTag: String? = null
 ) {
-    Row(
+    Surface(
+        color = EspressoDeepest.copy(alpha = 0.42f),
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, BronzeDark.copy(alpha = 0.38f)),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)
+    ) {
+      Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(vertical = 6.dp)
-    ) {
-        Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 9.dp)
+      ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(
                 text = title,
                 style = MaterialTheme.typography.titleSmall,
@@ -1955,6 +1976,7 @@ private fun SettingSwitchRow(
             ),
             modifier = if (switchTestTag != null) Modifier.testTag(switchTestTag) else Modifier
         )
+      }
     }
 }
 
