@@ -134,6 +134,7 @@ import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.IntelligenceScreen
 import com.example.ui.screens.ScriptingScreen
 import com.example.ui.screens.SetupDiagnosticsScreen
+import com.example.ui.screens.SessionTimelineScreen
 import com.example.ui.screens.ToolkitScreen
 import com.example.ui.screens.WorldScreen
 import com.example.ui.theme.BronzeBright
@@ -171,6 +172,7 @@ const val ROUTE_COMMAND = "command"
 const val ROUTE_TOOLKIT = "toolkit"
 const val ROUTE_STUDIO = "studio"
 const val ROUTE_SETUP = "setup"
+const val ROUTE_TIMELINE = "timeline"
 
 private data class NavTab(
     val route: String,
@@ -734,6 +736,9 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     onSaveScript = viewModel::saveScript
                                 )
                             }
+                            composable(ROUTE_TIMELINE) {
+                                SessionTimelineScreen(sessions = sessions)
+                            }
                             composable(ROUTE_SETUP) {
                                 SetupDiagnosticsScreen(
                                     runtimeState = runtimeState,
@@ -772,6 +777,7 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     onOpenIntelligence = { navigateToTab(ROUTE_INTELLIGENCE) },
                                     onOpenStudio = { navigateToTab(ROUTE_STUDIO) },
                                     onOpenSetup = { navigateToTab(ROUTE_SETUP) },
+                                    onOpenTimeline = { navigateToTab(ROUTE_TIMELINE) },
                                     onExportBackup = {
                                         try {
                                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
