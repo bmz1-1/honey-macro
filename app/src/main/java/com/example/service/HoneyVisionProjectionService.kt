@@ -76,6 +76,7 @@ class HoneyVisionProjectionService : Service() {
         }
 
         if (resultCode != Activity.RESULT_OK || data == null) {
+            ScreenVisionEngine.setProjectionActive(false)
             stopSelf()
             return START_NOT_STICKY
         }
@@ -95,6 +96,7 @@ class HoneyVisionProjectionService : Service() {
             val mgr = getSystemService(MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
             val projection = mgr.getMediaProjection(resultCode, data)
             if (projection == null) {
+                ScreenVisionEngine.setProjectionActive(false)
                 stopSelf()
                 return START_NOT_STICKY
             }
@@ -103,7 +105,11 @@ class HoneyVisionProjectionService : Service() {
             projection.registerCallback(projectionCallback, captureHandler)
 
             val (width, height, dpi) = resolveDisplayBounds()
-            setupImageReaderAndDisplay(width, height, dpi)
+            if (!setupImageReaderAndDisplay(width, height, dpi)) {
+                cleanupProjection()
+                stopSelf()
+                return START_NOT_STICKY
+            }
             ScreenVisionEngine.setProjectionActive(true)
             return START_STICKY
         } catch (_: Throwable) {
@@ -128,7 +134,7 @@ class HoneyVisionProjectionService : Service() {
         }
     }
 
-    private fun setupImageReaderAndDisplay(width: Int, height: Int, dpi: Int) {
+    private fun setupImageReaderAndDisplay(width: Int, height: Int, dpi: Int): Boolean {
         try {
             virtualDisplay?.release()
             imageReader?.close()
@@ -209,9 +215,11 @@ class HoneyVisionProjectionService : Service() {
                 null,
                 captureHandler
             )
+            return virtualDisplay != null
         } catch (_: Throwable) {
             cleanupProjection()
             stopSelf()
+            return false
         }
     }
 
