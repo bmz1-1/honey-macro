@@ -323,6 +323,22 @@ class MacroViewModel(
         _bannerMessage.value = "Applied '${preset.label}' coordinates"
     }
 
+    fun autoCalibrateFromScreenVision() {
+        val vision = ScreenVisionEngine.visionState.value
+        if (!vision.projectionActive || vision.screenWidthPx <= 0 || vision.screenHeightPx <= 0) {
+            _bannerMessage.value = "Enable Screen Vision first so Honey Macro can inspect your screen layout."
+            return
+        }
+        val aspectRatio = vision.screenWidthPx.toFloat() / vision.screenHeightPx.toFloat()
+        val detectedPreset = when {
+            aspectRatio < 1.0f -> CalibrationPreset.PORTRAIT_MOBILE
+            aspectRatio >= 1.85f -> CalibrationPreset.TABLET_WIDE
+            else -> CalibrationPreset.LANDSCAPE_GAMING
+        }
+        applyCalibrationPreset(detectedPreset)
+        _bannerMessage.value = "Auto calibration selected ${detectedPreset.label} for ${vision.screenWidthPx}×${vision.screenHeightPx}. Check the preview before starting."
+    }
+
     private fun WorldAutomationState.toPersistedSettings(): WorldPersistedSettings = WorldPersistedSettings(
         autoConvertEnabled = autoConvertEnabled,
         bagConvertThresholdPercent = bagConvertThresholdPercent,
