@@ -186,10 +186,13 @@ object MacroEngine {
         visionCollectorJob = scope.launch {
             ScreenVisionEngine.visionState.collect { vision ->
                 val worldNow = _worldState.value
-                val holdActive = worldNow.holdOnSproutOrPuff && vision.sproutOrPuffDetected
+                // A live projection can stop delivering frames without immediately stopping the service.
+                // Never make automation decisions from an old screenshot.
+                val visionUsable = vision.isFrameFresh()
+                val holdActive = worldNow.holdOnSproutOrPuff && visionUsable && vision.sproutOrPuffDetected
                 val ocrHoneyNow = vision.honeyTotalFromOcr
                 var ocrHoneyDelta = 0L
-                if (vision.projectionActive && ocrHoneyNow != null && ocrHoneyNow > 0L) {
+                if (visionUsable && ocrHoneyNow != null && ocrHoneyNow > 0L) {
                     val prev = lastOcrHoneyTotal
                     if (prev == null) {
                         lastOcrHoneyTotal = ocrHoneyNow
@@ -206,7 +209,7 @@ object MacroEngine {
                     lastOcrHoneyTotal = null
                 }
 
-                val effectiveBagPercent = if (!vision.projectionActive) {
+                val effectiveBagPercent = if (!visionUsable) {
                     _state.value.bagFillPercent
                 } else if (worldNow.backpackOcrTextMode && vision.backpackOcrFillPercent != null) {
                     vision.backpackOcrFillPercent
@@ -216,12 +219,12 @@ object MacroEngine {
                     vision.backpackOcrFillPercent ?: vision.backpackFillPercent
                 }
 
-                val amuletHint = if (vision.projectionActive && currentAfkPrefs.amuletOcrGuardEnabled) {
+                val amuletHint = if (visionUsable && currentAfkPrefs.amuletOcrGuardEnabled) {
                     vision.amuletRollRecommendation
                 } else {
                     ""
                 }
-                val roboHint = if (vision.projectionActive && currentAfkPrefs.roboCardScannerEnabled) {
+                val roboHint = if (visionUsable && currentAfkPrefs.roboCardScannerEnabled) {
                     vision.roboUpgradeRecommendation
                 } else {
                     ""
@@ -232,26 +235,26 @@ object MacroEngine {
                     lastProgressSnapshotMs = System.currentTimeMillis()
                 }
 
-                val stickerText = if (vision.projectionActive && worldNow.stickerAlertEnabled) {
+                val stickerText = if (visionUsable && worldNow.stickerAlertEnabled) {
                     vision.stickerSpottedText
                 } else {
                     ""
                 }
-                val windyField = if (vision.projectionActive) vision.windyFieldDetected else null
+                val windyField = if (visionUsable) vision.windyFieldDetected else null
 
                 _state.update { current ->
                     current.copy(
                         visionProjectionActive = vision.projectionActive,
                         bagFillPercent = effectiveBagPercent,
-                        liveHoneyOcrText = if (vision.projectionActive) vision.honeyCounterOcrRaw else "",
+                        liveHoneyOcrText = if (visionUsable) vision.honeyCounterOcrRaw else "",
                         honeyEarned = current.honeyEarned + ocrHoneyDelta,
-                        driftOffsetX = if (vision.projectionActive) vision.opticalDriftVectorX else current.driftOffsetX,
-                        driftOffsetY = if (vision.projectionActive) vision.opticalDriftVectorY else current.driftOffsetY,
-                        sproutOrPuffDetected = vision.projectionActive && vision.sproutOrPuffDetected,
+                        driftOffsetX = if (visionUsable) vision.opticalDriftVectorX else current.driftOffsetX,
+                        driftOffsetY = if (visionUsable) vision.opticalDriftVectorY else current.driftOffsetY,
+                        sproutOrPuffDetected = visionUsable && vision.sproutOrPuffDetected,
                         sproutHoldActive = vision.projectionActive && holdActive,
-                        rareEventLabel = if (vision.projectionActive) vision.rareEventLabel else "",
-                        hottestQuadrant = if (vision.projectionActive) vision.hottestPlayQuadrant else "CENTER",
-                        activeBoostOcrLabel = if (vision.projectionActive) vision.activeBoostLabel else "",
+                        rareEventLabel = if (visionUsable) vision.rareEventLabel else "",
+                        hottestQuadrant = if (visionUsable) vision.hottestPlayQuadrant else "CENTER",
+                        activeBoostOcrLabel = if (visionUsable) vision.activeBoostLabel else "",
                         amuletOcrHint = amuletHint,
                         roboCardHint = roboHint,
                         windyBeeDetected = windyField != null,
@@ -261,7 +264,7 @@ object MacroEngine {
                 }
 
                 // Wild Windy Bee OCR Chase
-                if (vision.projectionActive &&
+                if (visionUsable &&
                     worldNow.windyBeeChaseEnabled &&
                     windyField != null &&
                     !isFieldBlacklisted(windyField, worldNow) &&
@@ -308,7 +311,7 @@ object MacroEngine {
                         description = "${vision.rareEventLabel} spotted in ${_state.value.activeField}. Holding field until looted!",
                         color = 0x52D68A
                     )
-                } else if (!vision.sproutOrPuffDetected) {
+                } else if (!visionUsable || !vision.sproutOrPuffDetected) {
                     lastRareEventLogged = ""
                 }
 
