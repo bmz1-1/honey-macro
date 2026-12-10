@@ -135,6 +135,7 @@ import com.example.ui.screens.IntelligenceScreen
 import com.example.ui.screens.ScriptingScreen
 import com.example.ui.screens.SetupDiagnosticsScreen
 import com.example.ui.screens.SessionTimelineScreen
+import com.example.ui.screens.FieldMapperScreen
 import com.example.ui.screens.ToolkitScreen
 import com.example.ui.screens.WorldScreen
 import com.example.ui.theme.BronzeBright
@@ -173,6 +174,7 @@ const val ROUTE_TOOLKIT = "toolkit"
 const val ROUTE_STUDIO = "studio"
 const val ROUTE_SETUP = "setup"
 const val ROUTE_TIMELINE = "timeline"
+const val ROUTE_FIELD_MAPPER = "field_mapper"
 
 private data class NavTab(
     val route: String,
@@ -739,6 +741,12 @@ fun HoneyMacroMainShell(currentUserId: String) {
                             composable(ROUTE_TIMELINE) {
                                 SessionTimelineScreen(sessions = sessions)
                             }
+                            composable(ROUTE_FIELD_MAPPER) {
+                                FieldMapperScreen(
+                                    visionState = visionState,
+                                    activeField = runtimeState.activeField
+                                )
+                            }
                             composable(ROUTE_SETUP) {
                                 SetupDiagnosticsScreen(
                                     runtimeState = runtimeState,
@@ -778,12 +786,16 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     onOpenStudio = { navigateToTab(ROUTE_STUDIO) },
                                     onOpenSetup = { navigateToTab(ROUTE_SETUP) },
                                     onOpenTimeline = { navigateToTab(ROUTE_TIMELINE) },
+                                    onOpenFieldMapper = { navigateToTab(ROUTE_FIELD_MAPPER) },
                                     onExportBackup = {
                                         try {
                                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                             clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Honey Macro profile backup", viewModel.exportConfigJson(activeProfile)))
                                             viewModel.showBanner("Profile backup copied to clipboard. Store it somewhere safe.")
                                         } catch (_: Exception) { viewModel.showBanner("Could not create profile backup") }
+                                    },
+                                    onImportBackup = { rawBackup ->
+                                        viewModel.importConfigJson(rawBackup, activeProfile)
                                     },
                                     onOpenAccessibilitySettings = {
                                         try {
