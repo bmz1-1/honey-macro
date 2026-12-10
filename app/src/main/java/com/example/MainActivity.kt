@@ -179,13 +179,9 @@ private val macroNavTabs = listOf(
     NavTab(ROUTE_HOME, "Home", Icons.Rounded.Home, "nav_home"),
     NavTab(ROUTE_WORLD, "World", Icons.Rounded.Public, "nav_world"),
     NavTab(ROUTE_AUTOMATION, "Config", Icons.Rounded.Tune, "nav_automation"),
-    NavTab(ROUTE_SCRIPTING, "Scripts", Icons.Rounded.Code, "nav_scripting"),
-    NavTab(ROUTE_ANALYTICS, "Analytics", Icons.Rounded.Analytics, "nav_analytics"),
-    NavTab(ROUTE_INTELLIGENCE, "Lab", Icons.Rounded.AutoAwesome, "nav_intelligence"),
     NavTab(ROUTE_COMMAND, "Command", Icons.Rounded.Dashboard, "nav_command"),
     NavTab(ROUTE_TOOLKIT, "Toolkit", Icons.Rounded.AutoAwesome, "nav_toolkit")
 )
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -579,6 +575,8 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     onResetDrift = { MacroEngine.triggerManualDriftReset() },
                                     onTestReconnect = { MacroEngine.simulateDisconnectAndRecover(context) },
                                     onToggleVision = toggleScreenVision,
+                                    onOpenScripts = { navigateToTab(ROUTE_SCRIPTING) },
+                                    onOpenIntelligence = { navigateToTab(ROUTE_INTELLIGENCE) },
                                     onOpenAccessibilitySettings = {
                                         try {
                                             context.startActivity(
