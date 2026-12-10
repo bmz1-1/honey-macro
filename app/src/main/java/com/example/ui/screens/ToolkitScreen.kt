@@ -38,6 +38,8 @@ fun ToolkitScreen(
     onOpenScripts: () -> Unit,
     onOpenIntelligence: () -> Unit,
     onOpenStudio: () -> Unit,
+    onOpenSetup: () -> Unit,
+    onExportBackup: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -65,12 +67,12 @@ fun ToolkitScreen(
         ToolkitFeature("Profiles & Configuration", "Profile settings and JSON configuration tools.", "Working", "config"),
         ToolkitFeature("Session Analytics", "Recorded session history and performance metrics.", "Working", "analytics"),
         ToolkitFeature("Scripts & Routines", "Manage saved scripts and routine validation.", "Working", "scripts"),
-        ToolkitFeature("Guided Setup Wizard", "Guided permission and first-run checks.", "Planned"),
+        ToolkitFeature("Guided Setup & Diagnostics", "Permission checklist, live runtime diagnostics and privacy-conscious report export.", "Partially implemented", "setup"),
         ToolkitFeature("Visual Field Mapper", "Calibrated field maps and coverage heatmaps.", "Planned"),
         ToolkitFeature("Automation Studio", "Edit routines and validate DSL instructions with a live preview.", "Partially implemented", "studio"),
         ToolkitFeature("Session Timeline & Replay", "Review recorded events without replaying game actions.", "Planned"),
         ToolkitFeature("Notification & Recovery Centre", "Central alerts and explainable recovery history.", "Planned"),
-        ToolkitFeature("Profile History & Backups", "Compare, back up and restore configurations.", "Planned"),
+        ToolkitFeature("Profile Backups", "Copy a portable JSON backup of the active profile and settings.", "Working", "backup"),
         ToolkitFeature("Diagnostics Recorder", "Searchable, consent-based diagnostic reports.", "Planned"),
         ToolkitFeature("Update & Help Centre", "Release notes, tutorials and troubleshooting.", "Planned"),
         ToolkitFeature("Custom Dashboard & Command Palette", "Personal shortcuts and searchable navigation.", "Planned")
@@ -166,6 +168,8 @@ fun ToolkitScreen(
                     "config" -> onOpenAutomation()
                     "analytics" -> onOpenAnalytics()
                     "studio" -> onOpenStudio()
+                    "setup" -> onOpenSetup()
+                    "backup" -> onExportBackup()
                 }
             } else Modifier) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -185,6 +189,8 @@ fun ToolkitScreen(
                 BronzeOutlinedButton(onClick = onOpenAutomation, modifier = Modifier.fillMaxWidth()) { Text("Configuration & profiles") }
                 BronzeOutlinedButton(onClick = onOpenScripts, modifier = Modifier.fillMaxWidth()) { Text("Scripts & routines") }
                 BronzeOutlinedButton(onClick = onOpenStudio, modifier = Modifier.fillMaxWidth()) { Text("Automation Studio") }
+                BronzeOutlinedButton(onClick = onOpenSetup, modifier = Modifier.fillMaxWidth()) { Text("Setup & Diagnostics") }
+                BronzeOutlinedButton(onClick = onExportBackup, modifier = Modifier.fillMaxWidth()) { Text("Copy active profile backup") }
                 BronzeOutlinedButton(onClick = onOpenIntelligence, modifier = Modifier.fillMaxWidth()) { Text("Intelligence Lab") }
             }
         }
