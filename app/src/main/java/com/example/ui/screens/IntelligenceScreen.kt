@@ -19,7 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.engine.FindingSeverity
+import com.example.engine.MacroConfigurationValidator
 import com.example.engine.MacroQualityAnalyzer
+import com.example.model.MacroProfile
 import com.example.model.MacroRuntimeState
 import com.example.model.MacroSession
 import com.example.ui.components.BronzeOutlinedButton
@@ -37,6 +39,7 @@ import com.example.ui.theme.HoneyGold
 
 @Composable
 fun IntelligenceScreen(
+    activeProfile: MacroProfile,
     runtimeState: MacroRuntimeState,
     sessions: List<MacroSession>,
     onOpenWorld: () -> Unit,
@@ -49,6 +52,7 @@ fun IntelligenceScreen(
     val averageRate = if (completedSessions.isNotEmpty()) {
         completedSessions.sumOf { it.honeyPerHour } / completedSessions.size
     } else runtimeState.honeyPerHour
+    val configurationFindings = MacroConfigurationValidator.validate(activeProfile)
     val healthFindings = MacroQualityAnalyzer.inspect(runtimeState)
     val fieldPerformance = MacroQualityAnalyzer.fieldPerformance(completedSessions)
     val recommendation = when {
@@ -130,6 +134,23 @@ fun IntelligenceScreen(
                     Text(finding.title, color = color, style = MaterialTheme.typography.labelLarge)
                     Text(finding.detail, color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
                     Spacer(Modifier.height(8.dp))
+                }
+            }
+        }
+        item {
+            BronzePanelCard {
+                Text("PRE-RUN CONFIGURATION CHECK", color = HoneyGlow, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                Text("Checks your active profile for unsupported values and conflicting settings before you start.", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(10.dp))
+                configurationFindings.forEach { finding ->
+                    Text(
+                        if (finding.isError) "Check needed • ${finding.field}" else "Ready • ${finding.field}",
+                        color = if (finding.isError) CoralAlert else EmeraldSafe,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Text(finding.message, color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(7.dp))
                 }
             }
         }
