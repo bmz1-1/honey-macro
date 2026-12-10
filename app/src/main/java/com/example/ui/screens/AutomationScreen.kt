@@ -188,6 +188,13 @@ fun AutomationScreen(
         contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 130.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)
     ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) {
+                Text("SETTINGS", style = MaterialTheme.typography.headlineSmall, color = CreamPrimary, fontWeight = FontWeight.Bold)
+                Text("Tune your field strategy, automation and device behaviour.", style = MaterialTheme.typography.bodySmall, color = CreamSecondary)
+            }
+        }
+
         // 1. Clean Profile Header & Save Bar
         item {
             BronzePanelCard(highlighted = hasUnsavedChanges) {
