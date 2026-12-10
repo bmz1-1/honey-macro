@@ -18,6 +18,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.engine.FindingSeverity
+import com.example.engine.MacroConfigurationValidator
+import com.example.engine.MacroQualityAnalyzer
+import com.example.model.MacroProfile
 import com.example.model.MacroRuntimeState
 import com.example.model.MacroSession
 import com.example.ui.components.BronzeOutlinedButton
@@ -35,6 +39,7 @@ import com.example.ui.theme.HoneyGold
 
 @Composable
 fun IntelligenceScreen(
+    activeProfile: MacroProfile,
     runtimeState: MacroRuntimeState,
     sessions: List<MacroSession>,
     onOpenWorld: () -> Unit,
@@ -47,7 +52,9 @@ fun IntelligenceScreen(
     val averageRate = if (completedSessions.isNotEmpty()) {
         completedSessions.sumOf { it.honeyPerHour } / completedSessions.size
     } else runtimeState.honeyPerHour
-    val visionHealthy = runtimeState.visionProjectionActive && runtimeState.accessibilityConnected
+    val configurationFindings = MacroConfigurationValidator.validate(activeProfile)
+    val healthFindings = MacroQualityAnalyzer.inspect(runtimeState)
+    val fieldPerformance = MacroQualityAnalyzer.fieldPerformance(completedSessions)
     val recommendation = when {
         !runtimeState.visionProjectionActive ->
             "Enable Screen Vision and check calibration before relying on screen-based automation."
@@ -109,6 +116,65 @@ fun IntelligenceScreen(
                 Spacer(Modifier.height(10.dp))
                 BronzeOutlinedButton(onClick = onOpenCalibration, modifier = Modifier.fillMaxWidth()) {
                     Text("Open calibration & vision checks")
+                }
+            }
+        }
+        item {
+            BronzePanelCard {
+                Text("HEALTH CHECK & SMART RECOVERY", color = HoneyGlow, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                Text("Checks are based on signals the app currently receives. Suggestions are advisory; the app will not silently change your settings.", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(10.dp))
+                healthFindings.forEach { finding ->
+                    val color = when (finding.severity) {
+                        FindingSeverity.CRITICAL -> CoralAlert
+                        FindingSeverity.WARNING -> HoneyGlow
+                        FindingSeverity.INFO -> EmeraldSafe
+                    }
+                    Text(finding.title, color = color, style = MaterialTheme.typography.labelLarge)
+                    Text(finding.detail, color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(8.dp))
+                }
+            }
+        }
+        item {
+            BronzePanelCard {
+                Text("PRE-RUN CONFIGURATION CHECK", color = HoneyGlow, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(8.dp))
+                Text("Checks your active profile for unsupported values and conflicting settings before you start.", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+                Spacer(Modifier.height(10.dp))
+                configurationFindings.forEach { finding ->
+                    Text(
+                        if (finding.isError) "Check needed • ${finding.field}" else "Ready • ${finding.field}",
+                        color = if (finding.isError) CoralAlert else EmeraldSafe,
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Text(finding.message, color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(7.dp))
+                }
+            }
+        }
+        item {
+            BronzePanelCard {
+                Text("FIELD PERFORMANCE", color = HoneyGlow, style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(6.dp))
+                if (fieldPerformance.isEmpty()) {
+                    Text("Completed sessions will appear here, grouped by field. Incomplete runs are excluded.", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+                } else {
+                    fieldPerformance.take(5).forEach { field ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(field.field, color = CreamPrimary, style = MaterialTheme.typography.labelLarge)
+                                Text("${field.runs} completed runs • best ${formatHoney(field.bestHoneyPerHour)}/h", color = CreamMuted, style = MaterialTheme.typography.labelSmall)
+                            }
+                            Text("${formatHoney(field.averageHoneyPerHour)}/h", color = HoneyGlow, style = MaterialTheme.typography.titleSmall)
+                        }
+                        Spacer(Modifier.height(8.dp))
+                    }
                 }
             }
         }
