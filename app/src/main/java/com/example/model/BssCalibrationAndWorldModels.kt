@@ -163,8 +163,14 @@ data class VisionTelemetryState(
     val windyFieldDetected: String? = null,
     val stickerSpottedText: String = "",
     val nectarOcrSummary: String = "",
-    val lastFrameProcessedMs: Long = 0L
-)
+    val lastFrameProcessedMs: Long = 0L,
+    val lastFrameCapturedAtMs: Long = 0L
+) {
+    fun isFrameFresh(nowMs: Long = System.currentTimeMillis(), maxAgeMs: Long = 2_500L): Boolean {
+        val ageMs = nowMs - lastFrameCapturedAtMs
+        return projectionActive && lastFrameCapturedAtMs > 0L && ageMs in 0L..maxAgeMs
+    }
+}
 
 data class PlanterSlot(
     val slotIndex: Int,
