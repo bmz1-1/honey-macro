@@ -75,6 +75,9 @@ object ScreenVisionEngine {
     }
 
     fun processCapturedBitmap(bitmap: Bitmap) {
+        // ImageReader can deliver a frame while projection is being torn down.
+        // Ignore invalid/recycled frames rather than allowing a vision crash.
+        if (bitmap.isRecycled || bitmap.width < 2 || bitmap.height < 2) return
         val startMs = System.currentTimeMillis()
         val cal = currentCalibration
 
@@ -96,6 +99,7 @@ object ScreenVisionEngine {
             }
             it.copy(
                 projectionActive = true,
+                lastFrameCapturedAtMs = startMs,
                 screenWidthPx = bitmap.width,
                 screenHeightPx = bitmap.height,
                 backpackFillPercent = bagPercent,
