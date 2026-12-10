@@ -3358,7 +3358,7 @@ object MacroEngine {
         val normalized = priority.uppercase(Locale.ROOT).replace(' ', '_')
         val type = tokenType.uppercase(Locale.ROOT)
         if (normalized == "ALL" || normalized == "ALL_TOKENS") return type in setOf("LINK", "MYTHIC", "ABILITY", "HASTE")
-        if (normalized.contains("MYTHIC_FIRST")) return type == "MYTHIC"
+        if (normalized.contains("MYTHIC_FIRST") || normalized == "MYTHIC_PRIORITY") return type == "MYTHIC"
         if (normalized.contains("LINK_ONLY")) return type == "LINK"
         if (normalized.contains("ABILITY_ONLY")) return type == "ABILITY"
         if (normalized.contains("HASTE_ONLY")) return type == "HASTE"
