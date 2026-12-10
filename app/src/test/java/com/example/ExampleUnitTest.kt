@@ -1,6 +1,8 @@
 package com.example
 
 import com.example.engine.MacroScriptParser
+import com.example.engine.MacroEngine
+import com.example.model.MacroStatus
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -10,6 +12,14 @@ import org.junit.Test
  * See [testing documentation](http://d.android.com/tools/testing).
  */
 class ExampleUnitTest {
+  @Test
+  fun macroRunner_waitsWhilePausedOrReconnecting() {
+    assertTrue(MacroEngine.isRunnerTemporarilyBlocked(MacroStatus.PAUSED))
+    assertTrue(MacroEngine.isRunnerTemporarilyBlocked(MacroStatus.RECONNECTING))
+    assertFalse(MacroEngine.isRunnerTemporarilyBlocked(MacroStatus.RUNNING))
+    assertFalse(MacroEngine.isRunnerTemporarilyBlocked(MacroStatus.IDLE))
+  }
+
   @Test
   fun addition_isCorrect() {
     assertEquals(4, 2 + 2)
