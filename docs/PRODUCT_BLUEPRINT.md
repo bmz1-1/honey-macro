@@ -161,3 +161,136 @@ A feature is not complete merely because its screen exists. It must have:
 ## Safety and compatibility boundaries
 
 Honey Macro should use supported Android APIs and transparent user-granted permissions. Do not add root-only controls, hidden input injection, anti-cheat evasion, protection bypasses or arbitrary remote code execution. The app should not claim to guarantee game compatibility or uninterrupted operation.
+
+
+## Expanded feature commitments (consolidated from product review)
+
+This section consolidates the additional ideas into the master backlog. Items are plans unless explicitly listed under Existing foundations. A roadmap entry is not a claim that the feature is already implemented.
+
+### M. Honey Intelligence assistant
+- [ ] In-app assistant that explains underperformance using recorded evidence.
+- [ ] Summarise session statistics and identify recurring interruptions.
+- [ ] Recommend field/profile adjustments with the supporting evidence shown.
+- [ ] Explain calibration, vision and movement warnings in plain language.
+- [ ] Turn a plain-language routine request into an editable draft for review.
+- [ ] Never silently change settings, invent telemetry or claim certainty without evidence.
+- [ ] Show confidence, sample size and data freshness beside recommendations.
+
+### N. Visual Field Mapper
+- [ ] Field map views with calibration overlays and a clear coordinate reference.
+- [ ] Coverage heatmaps and missed-area indicators only when position observations are reliable.
+- [ ] Compare coverage between completed sessions.
+- [ ] Save field-specific strategies and notes.
+- [ ] Display detection confidence and mark unknown areas rather than guessing.
+- [ ] Allow map data to be cleared and exported by the user.
+
+### O. Macro Simulator and routine validation
+- [ ] Simulate routine logic without sending game inputs.
+- [ ] Show step order, branches, waits and expected state transitions.
+- [ ] Detect missing settings, invalid field selections and conflicting conditions.
+- [ ] Clearly label all simulated output; never mix simulated results with real session analytics.
+- [ ] Provide a preflight report before a routine is run.
+
+### P. Automation Timeline and Session Replay
+- [ ] Timeline events for session start, field changes, collection, conversion, pause, recovery and completion.
+- [ ] Inspect each event's timestamp, source and outcome.
+- [ ] Replay recorded event sequences for troubleshooting without replaying game actions.
+- [ ] Compare time spent in different session phases.
+- [ ] Retention controls and privacy-conscious export.
+
+### Q. Advanced Profile Management
+- [ ] Profile folders, tags, descriptions, favourites and recent profiles.
+- [ ] Duplicate profiles and compare their settings side by side.
+- [ ] Version history with change summaries and restore.
+- [ ] Automatic local backups with backup status and restore preview.
+- [ ] Import validation, schema migration and conflict handling.
+- [ ] Profile Health Check before activation.
+
+### R. Notification Centre and Recovery Centre
+- [ ] Central inbox with severity, category, timestamp and read/unread state.
+- [ ] Alerts for permissions, calibration, runtime recovery, battery, thermal load, vision freshness, backups and app updates.
+- [ ] Configurable quiet hours and alert preferences.
+- [ ] Recovery explanations with safe, relevant next steps.
+- [ ] Avoid duplicate alerts and never resume a session when runtime state is uncertain.
+
+### S. Diagnostics Recorder and support reports
+- [ ] Record relevant runtime transitions, vision freshness, calibration state, movement reliability and recovery events.
+- [ ] Search and filter diagnostic history.
+- [ ] Export a shareable report only after user confirmation.
+- [ ] Exclude credentials, account identifiers and unnecessary personal data.
+- [ ] Include app version, Android version and device details only when appropriate and disclosed.
+
+### T. Modular feature architecture
+- [ ] Define stable internal boundaries for Field Intelligence, Token Intelligence, Profile Manager, Session Analytics, Automation Studio, Vision Lab and Recovery Manager.
+- [ ] Use feature availability states and explicit dependencies.
+- [ ] Keep optional modules isolated so one experimental feature cannot destabilise core controls.
+- [ ] Do not load arbitrary executable plugins or remote code.
+
+### U. Honey Macro Control Room
+- [ ] Configurable overview combining live controls, session performance, current routine, field, vision state, device health, alerts and recent events.
+- [ ] Quick profile switching and shortcuts to the relevant settings.
+- [ ] Recommendations that open their supporting evidence and editable settings.
+- [ ] Compact layout for narrow phone screens.
+- [ ] Show only telemetry that is actually available.
+
+### V. Feature Readiness Centre
+- [ ] A central feature catalogue with status: Working, Partially implemented, Experimental, Requires permission or Planned.
+- [ ] Explain what each status means and link to the relevant screen or setup step.
+- [ ] Tie Working status to implementation and test evidence.
+- [ ] Never label a roadmap item as complete because a placeholder screen exists.
+
+### W. Guided setup and first-run experience
+- [ ] Step-by-step setup wizard for permissions, accessibility, screen vision, calibration and first profile.
+- [ ] One-Tap Health Check with actionable results.
+- [ ] Re-run individual setup checks without repeating the whole wizard.
+- [ ] Explain why each permission is needed before opening Android settings.
+- [ ] Verify each step from actual Android/app state where possible.
+
+### X. Smart device and battery management
+- [ ] Battery-aware processing mode and user-adjustable performance presets.
+- [ ] Reduce optional vision work under thermal or memory pressure.
+- [ ] Explain when processing is reduced and why.
+- [ ] Never disable essential safety checks to improve performance.
+- [ ] Device compatibility and performance diagnostics.
+
+### Y. Personal workflow and usability polish
+- [ ] Command palette and global search across settings, features and help.
+- [ ] Undo for reversible settings changes and clear per-setting reset actions.
+- [ ] Autosave state and last-saved timestamps.
+- [ ] Recently changed and favourited settings.
+- [ ] Contextual help on every advanced setting.
+- [ ] Larger text, reduced motion, haptic preferences and accessible touch targets.
+- [ ] Customisable dashboard cards, quick actions and simple/advanced presentation.
+- [ ] Consistent empty, loading, offline, error and permission-required states.
+
+### Z. Release and learning experience
+- [ ] Release Update Centre with changelog, fixes and installed build identity.
+- [ ] Offline help, searchable troubleshooting and interactive tutorials.
+- [ ] Feature availability and known limitations page.
+- [ ] Guided diagnostics and a clear way to report a problem.
+- [ ] Release checklist covering tests, permissions, migration and rollback readiness.
+
+## Updated implementation order
+
+The work should be delivered in small pull requests, each with a build and tests:
+
+1. **Command Centre foundation** — live dashboard and real runtime controls (implemented in PR #7; merged).
+2. **Readiness and onboarding** — feature readiness catalogue, guided setup and health-check improvements.
+3. **Profile and notification quality** — profile history, validation, Notification Centre and Recovery Centre.
+4. **Automation Studio** — visual routine editing, preflight validation and dry-run simulator.
+5. **Field Intelligence** — field strategy library, calibrated map, coverage and confidence-aware visual diagnostics.
+6. **Session intelligence** — timeline, replay, comparisons and evidence-based recommendations.
+7. **Diagnostics and performance** — recorder, consent-based reports, battery-aware processing and performance budgets.
+8. **Polish and ecosystem** — command palette, help/tutorials, update centre, dashboard customisation and modular architecture.
+
+The order can change when a dependency or test result requires it. Core reliability, accessibility and privacy checks apply to every stage.
+
+## Feature status vocabulary
+
+- **Working:** implemented, connected to real state and covered by appropriate tests.
+- **Partially implemented:** a useful subset works; remaining limitations are documented.
+- **Experimental:** implemented but not yet dependable enough to call fully supported.
+- **Requires permission:** blocked until the user grants a specific Android permission or service access.
+- **Planned:** not implemented yet.
+
+Do not use status labels as decoration. The status must reflect code and test evidence.
