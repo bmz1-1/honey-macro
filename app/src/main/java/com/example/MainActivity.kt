@@ -687,6 +687,7 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     afkPreferences = afkPreferences,
                                     floatingTabState = floatingTabState,
                                     onSaveProfile = { viewModel.saveProfile(it) },
+                                    onRestorePreviousProfileVersion = viewModel::restoreLatestProfileVersion,
                                     onDeleteProfile = { viewModel.deleteProfile(it) },
                                     onApplyHivePreset = { preset -> viewModel.applyHivePreset(preset, activeProfile) },
                                     onUpdatePreferences = { viewModel.updatePreferences(it) },
