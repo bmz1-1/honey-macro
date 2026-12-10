@@ -554,6 +554,7 @@ fun HomeScreen(
             }
         }
 
+        if (afkPreferences.dashboardShowChecklist) {
         // 2b. Interactive Pre-Flight Setup Checklist Card
         item {
             val readyCount = listOf(
@@ -814,6 +815,7 @@ fun HomeScreen(
                 }
             }
         }
+        }
 
         // 3. Quick Tools Grid (2x2)
         item {
@@ -969,6 +971,7 @@ fun HomeScreen(
             }
         }
 
+        if (afkPreferences.dashboardShowGraphs) {
         // 4b. Live Telemetry & Performance Graphs (Collapsible)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1035,6 +1038,7 @@ fun HomeScreen(
                 }
             }
         }
+        }
 
         // 5. Diagnostics Quick Actions (Anchor & Reconnect test)
         item {
@@ -1078,6 +1082,7 @@ fun HomeScreen(
             }
         }
 
+        if (afkPreferences.dashboardShowRecentActivity) {
         // 6. Recent Activity Log (Clean & Compact)
         item {
             Row(
@@ -1180,6 +1185,8 @@ fun HomeScreen(
                 }
             }
         }
+        }
+
     }
 
     if (showLogViewerDialog) {
