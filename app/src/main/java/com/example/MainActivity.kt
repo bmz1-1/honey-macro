@@ -791,6 +791,8 @@ fun HoneyMacroMainShell(currentUserId: String) {
                             composable(ROUTE_TOOLKIT) {
                                 ToolkitScreen(
                                     runtimeState = runtimeState,
+                                    afkPreferences = afkPreferences,
+                                    onUpdateDashboardPreferences = { updated -> viewModel.updatePreferences { updated } },
                                     calibrationConfigured = calibration != com.example.model.DeviceCalibration(),
                                     profileCount = profiles.size,
                                     sessionCount = sessions.size,
