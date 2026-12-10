@@ -40,6 +40,7 @@ fun ToolkitScreen(
     onOpenStudio: () -> Unit,
     onOpenSetup: () -> Unit,
     onOpenTimeline: () -> Unit,
+    onOpenFieldMapper: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: (String) -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
@@ -71,7 +72,7 @@ fun ToolkitScreen(
         ToolkitFeature("Session Analytics", "Recorded session history and performance metrics.", "Working", "analytics"),
         ToolkitFeature("Scripts & Routines", "Manage saved scripts and routine validation.", "Working", "scripts"),
         ToolkitFeature("Guided Setup & Diagnostics", "Permission checklist, live runtime diagnostics and privacy-conscious report export.", "Partially implemented", "setup"),
-        ToolkitFeature("Visual Field Mapper", "Calibrated field maps and coverage heatmaps.", "Planned"),
+        ToolkitFeature("Visual Field Mapper", "Live quadrant activity estimates from calibrated screen recognition; world-position mapping remains in development.", "Partially implemented", "field_mapper"),
         ToolkitFeature("Automation Studio", "Edit routines and validate DSL instructions with a live preview.", "Partially implemented", "studio"),
         ToolkitFeature("Session Timeline", "Chronological saved session history with honey, tokens and performance summaries.", "Working", "timeline"),
         ToolkitFeature("Notification & Recovery Centre", "Live warnings and the recent runtime event feed.", "Partially implemented", "setup"),
@@ -173,6 +174,7 @@ fun ToolkitScreen(
                     "studio" -> onOpenStudio()
                     "setup" -> onOpenSetup()
                     "timeline" -> onOpenTimeline()
+                    "field_mapper" -> onOpenFieldMapper()
                     "backup" -> onExportBackup()
                 }
             } else Modifier) {
@@ -195,6 +197,7 @@ fun ToolkitScreen(
                 BronzeOutlinedButton(onClick = onOpenStudio, modifier = Modifier.fillMaxWidth()) { Text("Automation Studio") }
                 BronzeOutlinedButton(onClick = onOpenSetup, modifier = Modifier.fillMaxWidth()) { Text("Setup & Diagnostics") }
                 BronzeOutlinedButton(onClick = onOpenTimeline, modifier = Modifier.fillMaxWidth()) { Text("Session Timeline") }
+                BronzeOutlinedButton(onClick = onOpenFieldMapper, modifier = Modifier.fillMaxWidth()) { Text("Live Field Mapper") }
                 BronzeOutlinedButton(onClick = onExportBackup, modifier = Modifier.fillMaxWidth()) { Text("Copy active profile backup") }
                 Text("RESTORE A BACKUP", color = HoneyGlow, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text("Paste a Honey Macro JSON backup below. The app validates it before applying the saved settings.", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
