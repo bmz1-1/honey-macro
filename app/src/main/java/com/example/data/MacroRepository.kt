@@ -207,6 +207,9 @@ class MacroRepository(
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
                 docRef.set(payload).await()
+                docRef.collection("versions").document().set(
+                    payload + mapOf("versionSavedAt" to FieldValue.serverTimestamp())
+                ).await()
             } else {
                 val updates = mapOf(
                     "name" to cleanName,
@@ -235,6 +238,10 @@ class MacroRepository(
                     "active" to profile.active,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
+                // Preserve the previous settings before overwriting them, so rollback is real.
+                docRef.collection("versions").document().set(
+                    updates + mapOf("versionSavedAt" to FieldValue.serverTimestamp())
+                ).await()
                 docRef.update(updates).await()
             }
             Result.success(Unit)
@@ -242,6 +249,32 @@ class MacroRepository(
             throw e
         } catch (e: Exception) {
             handleFirestoreError(e, if (isNew) OperationType.CREATE else OperationType.UPDATE, docRef.path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun restoreLatestProfileVersion(profileId: String): Result<MacroProfile> {
+        val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Not signed in"))
+        return try {
+            requireUserId()
+            require(profileId.isNotBlank()) { "Profile ID cannot be blank" }
+            val versions = db.collection("users").document(uid)
+                .collection("profiles").document(profileId)
+                .collection("versions")
+                .orderBy("versionSavedAt", Query.Direction.DESCENDING)
+                .limit(2)
+                .get().await()
+            val latest = versions.documents.firstOrNull()
+                ?: return Result.failure(IllegalStateException("No saved restore points exist for this profile yet."))
+            val previous = versions.documents.getOrNull(1)
+                ?: return Result.failure(IllegalStateException("There is no earlier version to restore yet."))
+            val restored = previous.toObject(MacroProfile::class.java)
+                ?: return Result.failure(IllegalStateException("The saved profile version could not be read."))
+            Result.success(restored.copy(id = profileId, userId = uid))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.READ, "users/$uid/profiles/$profileId/versions")
             Result.failure(e)
         }
     }
