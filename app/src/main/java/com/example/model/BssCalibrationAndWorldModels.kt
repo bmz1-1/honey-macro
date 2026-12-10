@@ -150,6 +150,7 @@ data class VisionTelemetryState(
     val nightDetected: Boolean = false,
     val sprinklerAnchorNormalized: ScreenPoint? = null,
     val hottestPlayQuadrant: String = "CENTER",
+    val quadrantActivity: List<Float> = listOf(0f, 0f, 0f, 0f),
     val screenFrozenSeconds: Int = 0,
     val screenFrozenDetected: Boolean = false,
     val activeBoostDetected: Boolean = false,
