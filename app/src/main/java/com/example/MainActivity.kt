@@ -729,7 +729,10 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                 )
                             }
                             composable(ROUTE_STUDIO) {
-                                AutomationStudioScreen()
+                                AutomationStudioScreen(
+                                    userId = currentUserId,
+                                    onSaveScript = viewModel::saveScript
+                                )
                             }
                             composable(ROUTE_SETUP) {
                                 SetupDiagnosticsScreen(
