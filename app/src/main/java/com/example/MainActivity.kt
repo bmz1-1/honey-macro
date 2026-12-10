@@ -785,6 +785,9 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                             viewModel.showBanner("Profile backup copied to clipboard. Store it somewhere safe.")
                                         } catch (_: Exception) { viewModel.showBanner("Could not create profile backup") }
                                     },
+                                    onImportBackup = { rawBackup ->
+                                        viewModel.importConfigJson(rawBackup, activeProfile)
+                                    },
                                     onOpenAccessibilitySettings = {
                                         try {
                                             context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
