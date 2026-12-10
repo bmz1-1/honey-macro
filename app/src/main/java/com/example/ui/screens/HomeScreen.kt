@@ -173,6 +173,8 @@ fun HomeScreen(
     var showHiveAdvisorDialog by remember { mutableStateOf(false) }
     var showBatteryEstimatorDialog by remember { mutableStateOf(false) }
     var showSetupInstructionsDialog by remember { mutableStateOf(false) }
+    var showCommandPalette by remember { mutableStateOf(false) }
+    var commandPaletteQuery by remember { mutableStateOf("") }
 
     val buildGuide = MacroCatalog.hiveBuildGuide(activeProfile)
 
@@ -817,6 +819,24 @@ fun HomeScreen(
         }
         }
 
+        BronzePanelCard {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("COMMAND PALETTE", color = HoneyGlow, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                    Text("Find and run a quick app action", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+                }
+                BronzeOutlinedButton(onClick = { commandPaletteQuery = ""; showCommandPalette = true }) {
+                    Icon(Icons.Rounded.Search, contentDescription = "Open command palette")
+                    Spacer(Modifier.width(6.dp))
+                    Text("Search actions")
+                }
+            }
+        }
+
         // 3. Quick Tools Grid (2x2)
         item {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1187,6 +1207,57 @@ fun HomeScreen(
         }
         }
 
+    }
+
+    if (showCommandPalette) {
+        val actions = listOf(
+            Triple("Start / Pause macro", "start pause resume run", onStartOrTogglePause),
+            Triple("Stop macro safely", "stop end halt", onStopMacro),
+            Triple("Join Roblox", "join roblox game", onJoinBss),
+            Triple("Open Automation settings", "automation profile settings", onNavigateToAutomation),
+            Triple("Open Analytics", "analytics stats honey rate", onNavigateToAnalytics),
+            Triple("Open Calibration", "calibration screen setup", onOpenCalibration),
+            Triple("Show floating controls", "floating overlay controls", onShowFloatingTab),
+            Triple("Toggle Screen Vision", "vision screen capture", onToggleVision),
+            Triple("Open Accessibility settings", "accessibility permission", onOpenAccessibilitySettings)
+        )
+        val filtered = actions.filter { (label, keywords, _) ->
+            commandPaletteQuery.isBlank() ||
+                label.contains(commandPaletteQuery, ignoreCase = true) ||
+                keywords.contains(commandPaletteQuery, ignoreCase = true)
+        }
+        AlertDialog(
+            onDismissRequest = { showCommandPalette = false },
+            title = { Text("Command Palette", color = CreamPrimary) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = commandPaletteQuery,
+                        onValueChange = { commandPaletteQuery = it },
+                        modifier = Modifier.fillMaxWidth(),
+                        singleLine = true,
+                        leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                        placeholder = { Text("Search actions…") }
+                    )
+                    if (filtered.isEmpty()) {
+                        Text("No matching actions. Try another search.", color = CreamSecondary)
+                    } else {
+                        filtered.forEach { (label, _, action) ->
+                            BronzeOutlinedButton(
+                                onClick = {
+                                    showCommandPalette = false
+                                    action()
+                                },
+                                modifier = Modifier.fillMaxWidth()
+                            ) { Text(label) }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                BronzeOutlinedButton(onClick = { showCommandPalette = false }) { Text("Close") }
+            }
+        )
     }
 
     if (showLogViewerDialog) {
