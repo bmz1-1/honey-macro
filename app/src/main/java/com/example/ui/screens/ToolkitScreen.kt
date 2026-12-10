@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.example.model.AfkPreferences
 import com.example.model.MacroRuntimeState
 import com.example.ui.components.BronzeOutlinedButton
 import com.example.ui.components.BronzePanelCard
@@ -26,6 +27,8 @@ private data class ToolkitFeature(val title: String, val detail: String, val sta
 @Composable
 fun ToolkitScreen(
     runtimeState: MacroRuntimeState,
+    afkPreferences: AfkPreferences,
+    onUpdateDashboardPreferences: (AfkPreferences) -> Unit,
     calibrationConfigured: Boolean,
     profileCount: Int,
     sessionCount: Int,
@@ -190,6 +193,28 @@ fun ToolkitScreen(
             }
         }
         if (filtered.isEmpty()) item { Text("No matching features. Try another search.", color = CreamMuted) }
+        item {
+            BronzePanelCard {
+                Text("CUSTOM HOME DASHBOARD", color = HoneyGlow, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text("Choose which Home sections stay visible. Changes are saved on this device.", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+                BronzeOutlinedButton(
+                    onClick = { onUpdateDashboardPreferences(afkPreferences.copy(dashboardShowChecklist = !afkPreferences.dashboardShowChecklist)) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (afkPreferences.dashboardShowChecklist) "Hide setup checklist" else "Show setup checklist") }
+                BronzeOutlinedButton(
+                    onClick = { onUpdateDashboardPreferences(afkPreferences.copy(dashboardShowGraphs = !afkPreferences.dashboardShowGraphs)) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (afkPreferences.dashboardShowGraphs) "Hide performance graphs" else "Show performance graphs") }
+                BronzeOutlinedButton(
+                    onClick = { onUpdateDashboardPreferences(afkPreferences.copy(dashboardShowRecentActivity = !afkPreferences.dashboardShowRecentActivity)) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text(if (afkPreferences.dashboardShowRecentActivity) "Hide recent activity" else "Show recent activity") }
+                BronzeOutlinedButton(
+                    onClick = { onUpdateDashboardPreferences(afkPreferences.copy(dashboardShowChecklist = true, dashboardShowGraphs = true, dashboardShowRecentActivity = true)) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Restore default dashboard") }
+            }
+        }
         item {
             BronzePanelCard {
                 Text("QUICK DESTINATIONS", color = HoneyGlow, style = MaterialTheme.typography.titleMedium)
