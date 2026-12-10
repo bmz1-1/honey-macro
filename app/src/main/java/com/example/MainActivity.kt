@@ -124,6 +124,7 @@ import com.example.ui.UiState
 import com.example.ui.components.BronzeAccentButton
 import com.example.ui.components.BronzeOutlinedButton
 import com.example.ui.components.FloatingMacroTabOverlay
+import com.example.ui.screens.AutomationStudioScreen
 import com.example.ui.screens.AnalyticsScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.AutomationScreen
@@ -132,6 +133,9 @@ import com.example.ui.screens.CommandCentreScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.IntelligenceScreen
 import com.example.ui.screens.ScriptingScreen
+import com.example.ui.screens.SetupDiagnosticsScreen
+import com.example.ui.screens.SessionTimelineScreen
+import com.example.ui.screens.ToolkitScreen
 import com.example.ui.screens.WorldScreen
 import com.example.ui.theme.BronzeBright
 import com.example.ui.theme.BronzeDark
@@ -165,6 +169,10 @@ const val ROUTE_ANALYTICS = "analytics"
 const val ROUTE_CALIBRATION = "calibration"
 const val ROUTE_INTELLIGENCE = "intelligence"
 const val ROUTE_COMMAND = "command"
+const val ROUTE_TOOLKIT = "toolkit"
+const val ROUTE_STUDIO = "studio"
+const val ROUTE_SETUP = "setup"
+const val ROUTE_TIMELINE = "timeline"
 
 private data class NavTab(
     val route: String,
@@ -177,12 +185,9 @@ private val macroNavTabs = listOf(
     NavTab(ROUTE_HOME, "Home", Icons.Rounded.Home, "nav_home"),
     NavTab(ROUTE_WORLD, "World", Icons.Rounded.Public, "nav_world"),
     NavTab(ROUTE_AUTOMATION, "Config", Icons.Rounded.Tune, "nav_automation"),
-    NavTab(ROUTE_SCRIPTING, "Scripts", Icons.Rounded.Code, "nav_scripting"),
-    NavTab(ROUTE_ANALYTICS, "Analytics", Icons.Rounded.Analytics, "nav_analytics"),
-    NavTab(ROUTE_INTELLIGENCE, "Lab", Icons.Rounded.AutoAwesome, "nav_intelligence"),
-    NavTab(ROUTE_COMMAND, "Command", Icons.Rounded.Dashboard, "nav_command")
+    NavTab(ROUTE_COMMAND, "Command", Icons.Rounded.Dashboard, "nav_command"),
+    NavTab(ROUTE_TOOLKIT, "Toolkit", Icons.Rounded.AutoAwesome, "nav_toolkit")
 )
-
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -723,6 +728,72 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     onOpenWorld = { navigateToTab(ROUTE_WORLD) },
                                     onOpenCalibration = { navigateToTab(ROUTE_CALIBRATION) },
                                     onOpenAnalytics = { navigateToTab(ROUTE_ANALYTICS) }
+                                )
+                            }
+                            composable(ROUTE_STUDIO) {
+                                AutomationStudioScreen(
+                                    userId = currentUserId,
+                                    onSaveScript = viewModel::saveScript
+                                )
+                            }
+                            composable(ROUTE_TIMELINE) {
+                                SessionTimelineScreen(sessions = sessions)
+                            }
+                            composable(ROUTE_SETUP) {
+                                SetupDiagnosticsScreen(
+                                    runtimeState = runtimeState,
+                                    calibrationConfigured = calibration != com.example.model.DeviceCalibration(),
+                                    profileCount = profiles.size,
+                                    scriptCount = scripts.size,
+                                    onOpenAccessibilitySettings = {
+                                        try {
+                                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply { addFlags(Intent.FLAG_ACTIVITY_NEW_TASK) })
+                                        } catch (_: Exception) { viewModel.showBanner("Open Android Settings -> Accessibility -> Honey Macro") }
+                                    },
+                                    onOpenCalibration = { navigateToTab(ROUTE_CALIBRATION) },
+                                    onOpenCommand = { navigateToTab(ROUTE_COMMAND) },
+                                    onCopyDiagnostics = { report ->
+                                        try {
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Honey Macro diagnostics", report))
+                                            viewModel.showBanner("Diagnostic report copied. Review it before sharing.")
+                                        } catch (_: Exception) { viewModel.showBanner("Could not copy diagnostic report") }
+                                    }
+                                )
+                            }
+                            composable(ROUTE_TOOLKIT) {
+                                ToolkitScreen(
+                                    runtimeState = runtimeState,
+                                    calibrationConfigured = calibration != com.example.model.DeviceCalibration(),
+                                    profileCount = profiles.size,
+                                    sessionCount = sessions.size,
+                                    scriptCount = scripts.size,
+                                    onOpenCommand = { navigateToTab(ROUTE_COMMAND) },
+                                    onOpenCalibration = { navigateToTab(ROUTE_CALIBRATION) },
+                                    onOpenWorld = { navigateToTab(ROUTE_WORLD) },
+                                    onOpenAutomation = { navigateToTab(ROUTE_AUTOMATION) },
+                                    onOpenAnalytics = { navigateToTab(ROUTE_ANALYTICS) },
+                                    onOpenScripts = { navigateToTab(ROUTE_SCRIPTING) },
+                                    onOpenIntelligence = { navigateToTab(ROUTE_INTELLIGENCE) },
+                                    onOpenStudio = { navigateToTab(ROUTE_STUDIO) },
+                                    onOpenSetup = { navigateToTab(ROUTE_SETUP) },
+                                    onOpenTimeline = { navigateToTab(ROUTE_TIMELINE) },
+                                    onExportBackup = {
+                                        try {
+                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                                            clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Honey Macro profile backup", viewModel.exportConfigJson(activeProfile)))
+                                            viewModel.showBanner("Profile backup copied to clipboard. Store it somewhere safe.")
+                                        } catch (_: Exception) { viewModel.showBanner("Could not create profile backup") }
+                                    },
+                                    onOpenAccessibilitySettings = {
+                                        try {
+                                            context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
+                                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                            })
+                                        } catch (_: Exception) {
+                                            viewModel.showBanner("Open Android Settings -> Accessibility -> Honey Macro")
+                                        }
+                                    }
                                 )
                             }
                         }
