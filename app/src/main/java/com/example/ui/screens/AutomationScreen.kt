@@ -120,6 +120,7 @@ fun AutomationScreen(
     afkPreferences: AfkPreferences,
     floatingTabState: FloatingTabState,
     onSaveProfile: (MacroProfile) -> Unit,
+    onRestorePreviousProfileVersion: (String) -> Unit = {},
     onDeleteProfile: (String) -> Unit,
     onApplyHivePreset: (MacroCatalog.HivePreset) -> Unit,
     onUpdatePreferences: ((AfkPreferences) -> AfkPreferences) -> Unit,
@@ -310,6 +311,17 @@ fun AutomationScreen(
                                 modifier = Modifier.size(18.dp)
                             )
                         }
+                    }
+                }
+
+                if (draft.id.isNotBlank()) {
+                    BronzeOutlinedButton(
+                        onClick = { onRestorePreviousProfileVersion(draft.id) },
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Icon(imageVector = Icons.Rounded.History, contentDescription = "Restore profile version", modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp))
+                        Text("Restore previous saved version")
                     }
                 }
 
