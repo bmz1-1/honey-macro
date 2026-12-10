@@ -73,6 +73,8 @@ data class MacroSession(
     val driftCorrections: Long = 0L,
     val reconnectCount: Long = 0L,
     val antiBanScore: Long = 98L,
+    // Text-only runtime event snapshot captured at stop; no screenshots or game inputs are stored.
+    val eventLog: List<String> = emptyList(),
     @ServerTimestamp val createdAt: Timestamp? = null,
     @ServerTimestamp val updatedAt: Timestamp? = null
 )
