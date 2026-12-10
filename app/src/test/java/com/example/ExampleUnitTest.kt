@@ -35,6 +35,22 @@ class ExampleUnitTest {
   }
 
   @Test
+  fun visionFrameFreshness_rejectsInactiveMissingAndOldFrames() {
+    val now = 10_000L
+    val fresh = com.example.model.VisionTelemetryState(
+      projectionActive = true,
+      lastFrameCapturedAtMs = 8_000L
+    )
+    val stale = fresh.copy(lastFrameCapturedAtMs = 7_000L)
+    val inactive = fresh.copy(projectionActive = false)
+
+    assertTrue(fresh.isFrameFresh(now, 2_500L))
+    assertFalse(stale.isFrameFresh(now, 2_500L))
+    assertFalse(inactive.isFrameFresh(now, 2_500L))
+    assertFalse(fresh.copy(lastFrameCapturedAtMs = 0L).isFrameFresh(now, 2_500L))
+  }
+
+  @Test
   fun macroRunner_waitsWhilePausedOrReconnecting() {
     assertTrue(MacroEngine.isRunnerTemporarilyBlocked(MacroStatus.PAUSED))
     assertTrue(MacroEngine.isRunnerTemporarilyBlocked(MacroStatus.RECONNECTING))
