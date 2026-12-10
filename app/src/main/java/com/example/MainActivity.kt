@@ -50,6 +50,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Analytics
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Public
@@ -127,6 +128,7 @@ import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.AutomationScreen
 import com.example.ui.screens.CalibrationScreen
 import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.IntelligenceScreen
 import com.example.ui.screens.ScriptingScreen
 import com.example.ui.screens.WorldScreen
 import com.example.ui.theme.BronzeBright
@@ -159,6 +161,7 @@ const val ROUTE_AUTOMATION = "automation"
 const val ROUTE_SCRIPTING = "scripting"
 const val ROUTE_ANALYTICS = "analytics"
 const val ROUTE_CALIBRATION = "calibration"
+const val ROUTE_INTELLIGENCE = "intelligence"
 
 private data class NavTab(
     val route: String,
@@ -172,7 +175,8 @@ private val macroNavTabs = listOf(
     NavTab(ROUTE_WORLD, "World", Icons.Rounded.Public, "nav_world"),
     NavTab(ROUTE_AUTOMATION, "Config", Icons.Rounded.Tune, "nav_automation"),
     NavTab(ROUTE_SCRIPTING, "Scripts", Icons.Rounded.Code, "nav_scripting"),
-    NavTab(ROUTE_ANALYTICS, "Analytics", Icons.Rounded.Analytics, "nav_analytics")
+    NavTab(ROUTE_ANALYTICS, "Analytics", Icons.Rounded.Analytics, "nav_analytics"),
+    NavTab(ROUTE_INTELLIGENCE, "Lab", Icons.Rounded.AutoAwesome, "nav_intelligence")
 )
 
 class MainActivity : ComponentActivity() {
@@ -689,6 +693,16 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     sessions = sessions,
                                     onSaveSnapshot = viewModel::logCurrentSnapshotNow,
                                     onDeleteSession = viewModel::deleteSession
+                                )
+                            }
+                            composable(ROUTE_INTELLIGENCE) {
+                                IntelligenceScreen(
+                                    activeProfile = activeProfile,
+                                    runtimeState = runtimeState,
+                                    sessions = sessions,
+                                    onOpenWorld = { navigateToTab(ROUTE_WORLD) },
+                                    onOpenCalibration = { navigateToTab(ROUTE_CALIBRATION) },
+                                    onOpenAnalytics = { navigateToTab(ROUTE_ANALYTICS) }
                                 )
                             }
                         }
