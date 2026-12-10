@@ -37,6 +37,7 @@ fun ToolkitScreen(
     onOpenAnalytics: () -> Unit,
     onOpenScripts: () -> Unit,
     onOpenIntelligence: () -> Unit,
+    onOpenStudio: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -66,7 +67,7 @@ fun ToolkitScreen(
         ToolkitFeature("Scripts & Routines", "Manage saved scripts and routine validation.", "Working", "scripts"),
         ToolkitFeature("Guided Setup Wizard", "Guided permission and first-run checks.", "Planned"),
         ToolkitFeature("Visual Field Mapper", "Calibrated field maps and coverage heatmaps.", "Planned"),
-        ToolkitFeature("Automation Studio & Simulator", "Visual routine editing, validation and dry-run.", "Planned"),
+        ToolkitFeature("Automation Studio", "Edit routines and validate DSL instructions with a live preview.", "Partially implemented", "studio"),
         ToolkitFeature("Session Timeline & Replay", "Review recorded events without replaying game actions.", "Planned"),
         ToolkitFeature("Notification & Recovery Centre", "Central alerts and explainable recovery history.", "Planned"),
         ToolkitFeature("Profile History & Backups", "Compare, back up and restore configurations.", "Planned"),
@@ -164,6 +165,7 @@ fun ToolkitScreen(
                     "calibration" -> onOpenCalibration()
                     "config" -> onOpenAutomation()
                     "analytics" -> onOpenAnalytics()
+                    "studio" -> onOpenStudio()
                 }
             } else Modifier) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -182,6 +184,7 @@ fun ToolkitScreen(
                 BronzeOutlinedButton(onClick = onOpenWorld, modifier = Modifier.fillMaxWidth()) { Text("World & field settings") }
                 BronzeOutlinedButton(onClick = onOpenAutomation, modifier = Modifier.fillMaxWidth()) { Text("Configuration & profiles") }
                 BronzeOutlinedButton(onClick = onOpenScripts, modifier = Modifier.fillMaxWidth()) { Text("Scripts & routines") }
+                BronzeOutlinedButton(onClick = onOpenStudio, modifier = Modifier.fillMaxWidth()) { Text("Automation Studio") }
                 BronzeOutlinedButton(onClick = onOpenIntelligence, modifier = Modifier.fillMaxWidth()) { Text("Intelligence Lab") }
             }
         }
