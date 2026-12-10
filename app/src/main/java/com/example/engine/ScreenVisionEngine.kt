@@ -35,7 +35,18 @@ object ScreenVisionEngine {
     private var lastOcrTimestampMs = 0L
 
     @Volatile
+    @Volatile
     var visionFrameIntervalMs: Long = 480L
+
+    internal fun nextAdaptiveVisionInterval(currentIntervalMs: Long, processingMs: Long): Long {
+        val next = when {
+            processingMs > 350L -> currentIntervalMs + 120L
+            processingMs > 220L -> currentIntervalMs + 60L
+            processingMs < 90L -> currentIntervalMs - 20L
+            else -> currentIntervalMs
+        }
+        return next.coerceIn(350L, 1_200L)
+    }
 
     private var previousFingerprint: FloatArray? = null
     private var frozenSinceMs: Long = 0L
@@ -89,6 +100,9 @@ object ScreenVisionEngine {
         val sprinklerPos = detectSprinklerAnchor(bitmap, cal.playAreaRegion)
         val frozenSec = updateFrozenWatchdog(bitmap, cal.playAreaRegion, startMs)
 
+        val processingMs = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+        visionFrameIntervalMs = nextAdaptiveVisionInterval(visionFrameIntervalMs, processingMs)
+
         _visionState.update {
             val ocrRareActive = it.rareEventLabel.startsWith("OCR:", ignoreCase = true)
             val ocrOrHsvRare = hsvRareDetected || ocrRareActive
@@ -115,7 +129,7 @@ object ScreenVisionEngine {
                 hottestPlayQuadrant = hottestQuad,
                 screenFrozenSeconds = frozenSec,
                 screenFrozenDetected = frozenSec >= 45,
-                lastFrameProcessedMs = (System.currentTimeMillis() - startMs).coerceAtLeast(1L)
+                lastFrameProcessedMs = processingMs
             )
         }
 
