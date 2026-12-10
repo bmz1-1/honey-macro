@@ -39,6 +39,7 @@ fun ToolkitScreen(
     onOpenIntelligence: () -> Unit,
     onOpenStudio: () -> Unit,
     onOpenSetup: () -> Unit,
+    onOpenTimeline: () -> Unit,
     onExportBackup: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     modifier: Modifier = Modifier
@@ -70,7 +71,7 @@ fun ToolkitScreen(
         ToolkitFeature("Guided Setup & Diagnostics", "Permission checklist, live runtime diagnostics and privacy-conscious report export.", "Partially implemented", "setup"),
         ToolkitFeature("Visual Field Mapper", "Calibrated field maps and coverage heatmaps.", "Planned"),
         ToolkitFeature("Automation Studio", "Edit routines and validate DSL instructions with a live preview.", "Partially implemented", "studio"),
-        ToolkitFeature("Session Timeline & Replay", "Review recorded events without replaying game actions.", "Planned"),
+        ToolkitFeature("Session Timeline", "Chronological saved session history with honey, tokens and performance summaries.", "Working", "timeline"),
         ToolkitFeature("Notification & Recovery Centre", "Central alerts and explainable recovery history.", "Planned"),
         ToolkitFeature("Profile Backups", "Copy a portable JSON backup of the active profile and settings.", "Working", "backup"),
         ToolkitFeature("Diagnostics Recorder", "Searchable, consent-based diagnostic reports.", "Planned"),
@@ -169,6 +170,7 @@ fun ToolkitScreen(
                     "analytics" -> onOpenAnalytics()
                     "studio" -> onOpenStudio()
                     "setup" -> onOpenSetup()
+                    "timeline" -> onOpenTimeline()
                     "backup" -> onExportBackup()
                 }
             } else Modifier) {
@@ -190,6 +192,7 @@ fun ToolkitScreen(
                 BronzeOutlinedButton(onClick = onOpenScripts, modifier = Modifier.fillMaxWidth()) { Text("Scripts & routines") }
                 BronzeOutlinedButton(onClick = onOpenStudio, modifier = Modifier.fillMaxWidth()) { Text("Automation Studio") }
                 BronzeOutlinedButton(onClick = onOpenSetup, modifier = Modifier.fillMaxWidth()) { Text("Setup & Diagnostics") }
+                BronzeOutlinedButton(onClick = onOpenTimeline, modifier = Modifier.fillMaxWidth()) { Text("Session Timeline") }
                 BronzeOutlinedButton(onClick = onExportBackup, modifier = Modifier.fillMaxWidth()) { Text("Copy active profile backup") }
                 BronzeOutlinedButton(onClick = onOpenIntelligence, modifier = Modifier.fillMaxWidth()) { Text("Intelligence Lab") }
             }
