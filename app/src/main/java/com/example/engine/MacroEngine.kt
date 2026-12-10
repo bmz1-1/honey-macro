@@ -2138,12 +2138,14 @@ object MacroEngine {
                     service.dispatchMoveToAdjacentHiveSlot(lastSlot, candidate)
                     lastSlot = candidate
                     delay(380L)
+                    if (!awaitRunnerReady()) return lastSlot
                     visionNow = ScreenVisionEngine.visionState.value
                     if (visionNow.promptActionDetected == "CLAIM") {
                         claimedSlot = candidate
                         appendLog(LogCategory.HIVE, "Found unclaimed Hive Slot #$candidate! Claiming pad...")
                         service.dispatchConvertAtHive()
                         delay(250L)
+                        if (!awaitRunnerReady()) return lastSlot
                         service.dispatchConfirmCenterTap()
                         delay(400L)
                         break
@@ -2152,12 +2154,14 @@ object MacroEngine {
             } else if (!visionNow.projectionActive) {
                 service.dispatchConvertAtHive()
                 delay(300L)
+                if (!awaitRunnerReady()) return lastSlot
                 service.dispatchConfirmCenterTap()
                 delay(350L)
             }
         } else {
             service.dispatchConvertAtHive()
             delay(300L)
+            if (!awaitRunnerReady()) return lastSlot
             service.dispatchConfirmCenterTap()
             delay(350L)
         }
@@ -2899,9 +2903,11 @@ object MacroEngine {
                 service.holdJoystickWalk(leg.angleDeg, scaledMs, activeProfile.bezierCurvePaths)
                 if (leg.gliderDoubleTap) {
                     delay(190L)
+                    if (!awaitRunnerReady()) return
                     service.dispatchDoubleJumpGlider()
                 } else if (leg.jump) {
                     delay(220L)
+                    if (!awaitRunnerReady()) return
                     service.dispatchJumpTap()
                 }
             }
@@ -2951,7 +2957,7 @@ object MacroEngine {
             currentAfkPrefs.hiveSlot
         )
         for (leg in route) {
-            if (_state.value.status == MacroStatus.PAUSED || _state.value.status == MacroStatus.IDLE) return
+            if (!awaitRunnerReady()) return
             _state.update { it.copy(currentActionLabel = "Pathing: ${leg.label}") }
             val scaledMs = (leg.durationMs * speedScale).roundToLong().coerceIn(250L, 2800L)
             HoneyMacroAccessibilityService.instance?.let { service ->
@@ -2968,6 +2974,7 @@ object MacroEngine {
         }
 
         if (_worldState.value.autoSprinklerEnabled) {
+            if (!awaitRunnerReady()) return
             HoneyMacroAccessibilityService.instance?.dispatchSprinklerPlace()
             appendLog(LogCategory.FARM, "Placed ${_worldState.value.sprinklerType} in $fieldName.")
             delay(350L)
