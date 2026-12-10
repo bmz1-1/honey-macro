@@ -2091,7 +2091,18 @@ object MacroEngine {
         itemLogs.forEach { appendLog(LogCategory.TOKEN, it) }
     }
 
+    internal fun isRunnerTemporarilyBlocked(status: MacroStatus): Boolean =
+        status == MacroStatus.PAUSED || status == MacroStatus.RECONNECTING
+
+    private suspend fun awaitRunnerReady(): Boolean {
+        while (isRunnerTemporarilyBlocked(_state.value.status)) {
+            delay(250L)
+        }
+        return _state.value.status != MacroStatus.IDLE
+    }
+
     private suspend fun claimHivePadWithAutoFallback(preferredSlot: Int, autoFallbackEnabled: Boolean): Int {
+        if (!awaitRunnerReady()) return preferredSlot
         val service = HoneyMacroAccessibilityService.instance ?: return preferredSlot
         val order = if (autoFallbackEnabled) {
             listOf(preferredSlot) + (1..6).filter { it != preferredSlot }.sortedBy { kotlin.math.abs(it - preferredSlot) }
@@ -2105,10 +2116,12 @@ object MacroEngine {
 
         service.dispatchResetCharacterAndWait()
         delay(550L)
+        if (!awaitRunnerReady()) return preferredSlot
 
         var lastSlot = order.first()
         service.dispatchWalkToHiveSlot(lastSlot)
         delay(400L)
+        if (!awaitRunnerReady()) return lastSlot
 
         var visionNow = ScreenVisionEngine.visionState.value
         var claimedSlot = lastSlot
@@ -2118,7 +2131,7 @@ object MacroEngine {
             if (!looksClaimed && visionNow.projectionActive) {
                 appendLog(LogCategory.HIVE, "Hive Slot #$preferredSlot is occupied or unavailable. Auto-scanning adjacent hive pads...")
                 for (candidate in order.drop(1)) {
-                    if (_state.value.status == MacroStatus.PAUSED || _state.value.status == MacroStatus.IDLE) break
+                    if (!awaitRunnerReady()) return lastSlot
                     _state.update {
                         it.copy(currentActionLabel = "Slot #$preferredSlot taken -> Checking Hive Slot #$candidate...")
                     }
@@ -2149,6 +2162,7 @@ object MacroEngine {
             delay(350L)
         }
 
+        if (!awaitRunnerReady()) return claimedSlot
         service.holdJoystickWalk(angleDeg = -90f, durationMs = 400L, useBezier = true)
         delay(250L)
 
@@ -2179,11 +2193,14 @@ object MacroEngine {
                 )
             }
             delay(8500L) // Wait 8.5 seconds for Roblox game to load in
+            if (!awaitRunnerReady()) return@launch
             claimHivePadWithAutoFallback(
                 preferredSlot = currentAfkPrefs.hiveSlot,
                 autoFallbackEnabled = currentAfkPrefs.autoClaimAnyAvailableHive
             )
+            if (!awaitRunnerReady()) return@launch
             delay(500L)
+            if (!awaitRunnerReady()) return@launch
 
             if (_worldState.value.autoPathingEnabled) {
                 walkHiveToFieldAndPlaceSprinkler(currentTargetField)
