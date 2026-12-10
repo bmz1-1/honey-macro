@@ -2499,8 +2499,14 @@ object MacroEngine {
                                     when (step.category) {
                                         LogCategory.TOKEN -> {
                                             val tokenTarget = vision.nearestTokenNormalized
-                                            val heatAngle = if (world.dynamicHeatmapEnabled && vision.projectionActive && stepIdx % 3 == 2) {
-                                                BssPathEngine.quadrantBiasAngle(vision.hottestPlayQuadrant)
+                                            val heatAngle = if (
+                                                world.dynamicHeatmapEnabled &&
+                                                vision.projectionActive &&
+                                                vision.isFrameFresh() &&
+                                                stepIdx % 3 == 2
+                                            ) {
+                                                BssPathEngine.adaptiveHeatAngle(vision.quadrantActivity)
+                                                    ?: BssPathEngine.quadrantBiasAngle(vision.hottestPlayQuadrant)
                                             } else {
                                                 null
                                             }
