@@ -575,8 +575,6 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     onResetDrift = { MacroEngine.triggerManualDriftReset() },
                                     onTestReconnect = { MacroEngine.simulateDisconnectAndRecover(context) },
                                     onToggleVision = toggleScreenVision,
-                                    onOpenScripts = { navigateToTab(ROUTE_SCRIPTING) },
-                                    onOpenIntelligence = { navigateToTab(ROUTE_INTELLIGENCE) },
                                     onOpenAccessibilitySettings = {
                                         try {
                                             context.startActivity(
@@ -738,6 +736,8 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     onOpenWorld = { navigateToTab(ROUTE_WORLD) },
                                     onOpenAutomation = { navigateToTab(ROUTE_AUTOMATION) },
                                     onOpenAnalytics = { navigateToTab(ROUTE_ANALYTICS) },
+                                    onOpenScripts = { navigateToTab(ROUTE_SCRIPTING) },
+                                    onOpenIntelligence = { navigateToTab(ROUTE_INTELLIGENCE) },
                                     onOpenAccessibilitySettings = {
                                         try {
                                             context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
