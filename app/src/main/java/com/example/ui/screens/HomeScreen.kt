@@ -819,20 +819,22 @@ fun HomeScreen(
         }
         }
 
-        BronzePanelCard {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("COMMAND PALETTE", color = HoneyGlow, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
-                    Text("Find and run a quick app action", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
-                }
-                BronzeOutlinedButton(onClick = { commandPaletteQuery = ""; showCommandPalette = true }) {
-                    Icon(Icons.Rounded.Search, contentDescription = "Open command palette")
-                    Spacer(Modifier.width(6.dp))
-                    Text("Search actions")
+        item {
+            BronzePanelCard {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("COMMAND PALETTE", color = HoneyGlow, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        Text("Find and run a quick app action", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+                    }
+                    BronzeOutlinedButton(onClick = { commandPaletteQuery = ""; showCommandPalette = true }) {
+                        Icon(Icons.Rounded.Search, contentDescription = "Open command palette")
+                        Spacer(Modifier.width(6.dp))
+                        Text("Search actions")
+                    }
                 }
             }
         }
