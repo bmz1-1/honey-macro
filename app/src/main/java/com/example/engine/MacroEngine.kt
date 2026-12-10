@@ -2387,7 +2387,7 @@ object MacroEngine {
                         val tokenPoint = vision.nearestTokenNormalized
                         val tokenType = vision.nearestTokenType.uppercase(Locale.ROOT)
                         val priority = step.args["PRIORITY"] ?: activeProfile.tokenPriority
-                        if (activeProfile.autoTokenPickupEnabled && vision.projectionActive &&
+                        if (activeProfile.autoTokenPickupEnabled && vision.projectionActive && vision.isFrameFresh() &&
                             tokenPoint != null && isTokenAllowedByPriority(priority, tokenType)
                         ) {
                             HoneyMacroAccessibilityService.instance?.tapCalibratedPoint(tokenPoint, jitterPx = 5f)
