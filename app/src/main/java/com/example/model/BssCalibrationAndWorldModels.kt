@@ -69,6 +69,13 @@ data class DeviceCalibration(
     }
 
     companion object {
+        fun presetForAspectRatio(aspectRatio: Float): CalibrationPreset = when {
+            !aspectRatio.isFinite() || aspectRatio <= 0f -> CalibrationPreset.LANDSCAPE_GAMING
+            aspectRatio < 1.0f -> CalibrationPreset.PORTRAIT_MOBILE
+            aspectRatio >= 1.85f -> CalibrationPreset.TABLET_WIDE
+            else -> CalibrationPreset.LANDSCAPE_GAMING
+        }
+
         fun forPreset(preset: CalibrationPreset): DeviceCalibration = when (preset) {
             CalibrationPreset.LANDSCAPE_GAMING -> DeviceCalibration(preset = preset)
             CalibrationPreset.PORTRAIT_MOBILE -> DeviceCalibration(
