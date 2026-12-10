@@ -96,6 +96,8 @@ object ScreenVisionEngine {
             }
             it.copy(
                 projectionActive = true,
+                screenWidthPx = bitmap.width,
+                screenHeightPx = bitmap.height,
                 backpackFillPercent = bagPercent,
                 detectedTokenCount = tokenCount,
                 nearestTokenNormalized = nearestToken,
