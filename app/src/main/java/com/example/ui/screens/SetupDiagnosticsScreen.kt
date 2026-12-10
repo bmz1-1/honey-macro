@@ -120,6 +120,20 @@ fun SetupDiagnosticsScreen(
             BronzeOutlinedButton(onClick = { onCopyDiagnostics(report) }, modifier = Modifier.fillMaxWidth()) { Text("Copy diagnostic report") }
         }
         BronzePanelCard {
+            Text("RECENT RUNTIME EVENTS", color = HoneyGlow, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            val recent = runtimeState.logs.takeLast(12).asReversed()
+            if (recent.isEmpty()) {
+                Text("No runtime events have been recorded in the current buffer.", color = CreamMuted, style = MaterialTheme.typography.bodySmall)
+            } else {
+                recent.forEach { entry ->
+                    Column(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
+                        Text("${entry.category.label}  •  ${entry.timestampLabel}", color = HoneyGlow, style = MaterialTheme.typography.labelSmall)
+                        Text(entry.message, color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+            }
+        }
+        BronzePanelCard {
             Text("PRIVACY", color = HoneyGlow, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text("The report is generated on-device from current runtime values. It is copied only when you tap the button; review it and remove anything you do not want to share.", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
         }
