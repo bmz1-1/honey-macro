@@ -117,6 +117,8 @@ data class DeviceCalibration(
 
 data class VisionTelemetryState(
     val projectionActive: Boolean = false,
+    val screenWidthPx: Int = 0,
+    val screenHeightPx: Int = 0,
     val backpackFillPercent: Int = 0,
     val backpackOcrFractionText: String = "",
     val backpackOcrFillPercent: Int? = null,
