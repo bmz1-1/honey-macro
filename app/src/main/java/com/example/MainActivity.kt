@@ -697,6 +697,7 @@ fun HoneyMacroMainShell(currentUserId: String) {
                             }
                             composable(ROUTE_INTELLIGENCE) {
                                 IntelligenceScreen(
+                                    activeProfile = activeProfile,
                                     runtimeState = runtimeState,
                                     sessions = sessions,
                                     onOpenWorld = { navigateToTab(ROUTE_WORLD) },
