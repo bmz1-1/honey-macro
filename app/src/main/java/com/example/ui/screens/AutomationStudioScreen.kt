@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.engine.MacroScriptParser
+import com.example.model.MacroScript
 import com.example.ui.components.BronzeOutlinedButton
 import com.example.ui.components.BronzePanelCard
 import com.example.ui.theme.*
@@ -32,8 +33,13 @@ CONVERT_HIVE"""
 )
 
 @Composable
-fun AutomationStudioScreen(modifier: Modifier = Modifier) {
+fun AutomationStudioScreen(
+    userId: String,
+    onSaveScript: (MacroScript) -> Unit,
+    modifier: Modifier = Modifier
+) {
     var script by remember { mutableStateOf(studioTemplates.first().second) }
+    var title by remember { mutableStateOf("My Automation Routine") }
     val parsed = remember(script) { MacroScriptParser.parse(script) }
     val totalMillis = parsed.steps.sumOf { it.estimatedMillis }
     val minutes = totalMillis / 60_000
@@ -57,6 +63,19 @@ fun AutomationStudioScreen(modifier: Modifier = Modifier) {
         }
         BronzePanelCard {
             Text("ROUTINE EDITOR", color = HoneyGlow, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it.take(60) },
+                modifier = Modifier.fillMaxWidth(),
+                label = { Text("Routine name") },
+                singleLine = true,
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = CreamPrimary, unfocusedTextColor = CreamPrimary,
+                    focusedBorderColor = HoneyGold, unfocusedBorderColor = CreamMuted,
+                    focusedLabelColor = HoneyGlow, unfocusedLabelColor = CreamMuted,
+                    cursorColor = HoneyGold
+                )
+            )
             OutlinedTextField(
                 value = script,
                 onValueChange = { script = it.take(12000) },
@@ -105,6 +124,23 @@ fun AutomationStudioScreen(modifier: Modifier = Modifier) {
         BronzePanelCard {
             Text("SAFETY & STATUS", color = HoneyGlow, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Text("This studio currently validates syntax and estimates instruction timing only. It does not run, simulate, or send inputs to Roblox. Use the Scripts screen to manage saved routines.", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+            BronzeOutlinedButton(
+                onClick = {
+                    if (parsed.isValid && title.isNotBlank()) {
+                        onSaveScript(
+                            MacroScript(
+                                userId = userId,
+                                title = title.trim(),
+                                description = "Created in Automation Studio",
+                                category = "CUSTOM",
+                                estimatedCycleSec = (totalMillis / 1000L).coerceAtLeast(1L),
+                                scriptBody = script.trim()
+                            )
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Save validated routine") }
             BronzeOutlinedButton(onClick = { script = "" }, modifier = Modifier.fillMaxWidth()) { Text("Clear editor") }
         }
     }
