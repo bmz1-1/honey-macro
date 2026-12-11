@@ -40,6 +40,7 @@ fun AutomationStudioScreen(
 ) {
     var script by remember { mutableStateOf(studioTemplates.first().second) }
     var title by remember { mutableStateOf("My Automation Routine") }
+    var showDryRun by remember { mutableStateOf(false) }
     val parsed = remember(script) { MacroScriptParser.parse(script) }
     val totalMillis = parsed.steps.sumOf { it.estimatedMillis }
     val minutes = totalMillis / 60_000
@@ -122,8 +123,44 @@ fun AutomationStudioScreen(
             }
         }
         BronzePanelCard {
+            Text("DRY-RUN SIMULATOR", color = HoneyGlow, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            Text(
+                "Preview the parsed instruction order and estimated timing without controlling the game or sending any input.",
+                color = CreamSecondary,
+                style = MaterialTheme.typography.bodySmall
+            )
+            BronzeOutlinedButton(
+                onClick = { showDryRun = parsed.isValid },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (showDryRun) "Refresh dry-run preview" else "Generate dry-run preview") }
+            if (showDryRun && parsed.isValid) {
+                Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text("SIMULATED STEPS", color = CreamMuted, style = MaterialTheme.typography.labelSmall)
+                    Text("${parsed.steps.size} steps • ${minutes}m ${seconds}s", color = HoneyGlow, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
+                parsed.steps.forEachIndexed { index, step ->
+                    Column(
+                        modifier = Modifier.fillMaxWidth()
+                            .background(EspressoDeepest, RoundedCornerShape(10.dp))
+                            .padding(10.dp)
+                    ) {
+                        Text("${index + 1}. ${step.command}", color = HoneyGlow, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold)
+                        Text("Source line ${step.lineNumber} • ${step.estimatedMillis} ms estimate", color = CreamMuted, style = MaterialTheme.typography.labelSmall)
+                        Text(step.summary, color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                Text(
+                    "Preview only — timings are estimates. No Roblox controls, taps, movement or game actions are executed.",
+                    color = HoneyGold,
+                    style = MaterialTheme.typography.labelSmall
+                )
+            } else if (!parsed.isValid) {
+                Text("Fix validation errors before generating a dry-run preview.", color = CoralAlert, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        BronzePanelCard {
             Text("SAFETY & STATUS", color = HoneyGlow, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("This studio currently validates syntax and estimates instruction timing only. It does not run, simulate, or send inputs to Roblox. Use the Scripts screen to manage saved routines.", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+            Text("The Studio validates the DSL and offers a non-executing dry-run preview. It never sends game inputs. Use the Scripts screen to manage saved routines.", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
             BronzeOutlinedButton(
                 onClick = {
                     if (parsed.isValid && title.isNotBlank()) {
