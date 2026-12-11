@@ -19,8 +19,10 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,6 +31,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.model.MacroRuntimeState
+import com.example.model.MacroLogEntry
+import com.example.model.LogCategory
+import org.json.JSONArray
+import org.json.JSONObject
 import com.example.ui.components.BronzePanelCard
 import com.example.ui.components.StatusPillBadge
 import com.example.ui.theme.CreamMuted
@@ -53,7 +59,45 @@ fun NotificationCentreScreen(
             addAll(readPreferences.getStringSet("read_event_ids", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() })
         }
     }
-    val events = runtimeState.logs.asReversed()
+    // Keep a bounded local archive so the inbox survives runtime-log buffer resets and app restarts.
+    val archivedEvents = remember(readPreferences) {
+        mutableStateListOf<MacroLogEntry>().apply {
+            val stored = readPreferences.getString("event_archive_v1", null)
+            if (!stored.isNullOrBlank()) {
+                runCatching {
+                    val array = JSONArray(stored)
+                    for (index in 0 until array.length()) {
+                        val item = array.optJSONObject(index) ?: continue
+                        val category = runCatching { LogCategory.valueOf(item.optString("category")) }.getOrNull() ?: continue
+                        add(MacroLogEntry(
+                            id = item.optLong("id"),
+                            timestampLabel = item.optString("timestamp"),
+                            category = category,
+                            message = item.optString("message")
+                        ))
+                    }
+                }
+            }
+        }
+    }
+    LaunchedEffect(runtimeState.logs) {
+        val merged = LinkedHashMap<Long, MacroLogEntry>()
+        archivedEvents.forEach { merged[it.id] = it }
+        runtimeState.logs.forEach { merged[it.id] = it }
+        val bounded = merged.values.toList().takeLast(500)
+        archivedEvents.clear()
+        archivedEvents.addAll(bounded)
+        val json = JSONArray()
+        bounded.forEach { event ->
+            json.put(JSONObject().put("id", event.id).put("timestamp", event.timestampLabel)
+                .put("category", event.category.name).put("message", event.message))
+        }
+        readPreferences.edit().putString("event_archive_v1", json.toString()).apply()
+        val retainedReadIds = readEventIds.filter { id -> bounded.any { it.id == id } }.map { it.toString() }.toSet()
+        readEventIds.retainAll(retainedReadIds.mapNotNull { it.toLongOrNull() }.toSet())
+        readPreferences.edit().putStringSet("read_event_ids", retainedReadIds).apply()
+    }
+    val events = archivedEvents.asReversed()
     val alertCount = events.count { isPotentialRuntimeAlert(it.category.label, it.message) }
     val unreadCount = events.count { it.id !in readEventIds }
     fun persistReadState() {
@@ -77,7 +121,7 @@ fun NotificationCentreScreen(
             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                 Text("NOTIFICATION CENTRE", color = HoneyGlow, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
                 Text("Runtime event inbox", color = CreamPrimary, style = MaterialTheme.typography.headlineSmall)
-                Text("Search and filter the events currently held in the runtime log buffer.", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+                Text("Search and filter your locally archived runtime events.", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
             }
         }
         item {
@@ -143,7 +187,7 @@ fun NotificationCentreScreen(
         }
         item {
             Text(
-                "Read/unread acknowledgements are saved locally for up to 500 current event IDs. The event history itself still comes from the runtime log buffer and is not archived; custom alert rules are not implemented yet.",
+                "The latest 500 runtime events are archived locally on this device. Read/unread status is saved locally. Custom alert rules and quiet hours are not implemented yet.",
                 color = CreamMuted,
                 style = MaterialTheme.typography.labelSmall
             )
