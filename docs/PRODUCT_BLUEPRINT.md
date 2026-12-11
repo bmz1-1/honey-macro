@@ -311,3 +311,8 @@ These additions do not complete the broader roadmap items they touch. True world
 ## Follow-up implementation — Automation Studio dry-run preview
 
 The Automation Studio now includes a **non-executing dry-run preview** for valid parsed routines. It displays the parsed instruction order, source line, parser summary and estimated duration. It does not send taps, movement, keyboard input or any game actions. This is a preview of parser output, not a simulation of game outcomes or conditional branches. The feature remains partial until the DSL supports richer control-flow modelling and dedicated simulator tests.
+
+
+## Follow-up implementation — persistent notification inbox
+
+The Notification Centre now archives the latest 500 runtime events in local app preferences, merges newly observed runtime events into that bounded archive, and restores the archive after app restarts or runtime-log buffer resets. Each event can be marked read or unread individually, and the read state is retained only for archived event IDs. This remains device-local; it is not cloud-synchronised. Configurable alert rules, quiet hours and Android system-notification delivery remain planned.
