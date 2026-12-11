@@ -306,3 +306,8 @@ The active full-systems release branch adds the following connected slices on to
 - **Notification Centre foundation:** a dedicated searchable event inbox filters the current runtime log buffer into all events or potential alerts, with explicit limitations until persistent notification history and read/unread state are added.
 
 These additions do not complete the broader roadmap items they touch. True world-coordinate field mapping, historical position replay, persistent notification history/read state, configurable dashboard layouts and a command palette remain future work. Each item must be connected to real state and tested before its status is promoted.
+
+
+## Follow-up implementation — Automation Studio dry-run preview
+
+The Automation Studio now includes a **non-executing dry-run preview** for valid parsed routines. It displays the parsed instruction order, source line, parser summary and estimated duration. It does not send taps, movement, keyboard input or any game actions. This is a preview of parser output, not a simulation of game outcomes or conditional branches. The feature remains partial until the DSL supports richer control-flow modelling and dedicated simulator tests.
