@@ -1,5 +1,7 @@
 package com.example.ui.screens
 
+import android.os.Build
+import com.example.BuildConfig
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -44,6 +46,9 @@ fun SetupDiagnosticsScreen(
     }
     val report = buildString {
         appendLine("HONEY MACRO DIAGNOSTIC SNAPSHOT")
+        appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL}")
+        appendLine("Android: ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+        appendLine("App version: ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})")
         appendLine("Status: ${runtimeState.status}")
         appendLine("Profile: ${runtimeState.activeProfileName}")
         appendLine("Field: ${runtimeState.activeField}")
@@ -87,6 +92,21 @@ fun SetupDiagnosticsScreen(
             BronzeOutlinedButton(onClick = onOpenAccessibilitySettings, modifier = Modifier.fillMaxWidth()) { Text("Open Android Accessibility Settings") }
             BronzeOutlinedButton(onClick = onOpenCalibration, modifier = Modifier.fillMaxWidth()) { Text("Open calibration") }
             BronzeOutlinedButton(onClick = onOpenCommand, modifier = Modifier.fillMaxWidth()) { Text("Open Command Centre") }
+        }
+        BronzePanelCard {
+            Text("DEVICE & APP", color = HoneyGlow, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+            val deviceMetrics = listOf(
+                "Device" to "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
+                "Android" to "${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})",
+                "App version" to "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+                "Package" to BuildConfig.APPLICATION_ID
+            )
+            deviceMetrics.forEach { (label, value) ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(label, color = CreamMuted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    Text(value, color = CreamPrimary, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                }
+            }
         }
         BronzePanelCard {
             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
@@ -135,7 +155,7 @@ fun SetupDiagnosticsScreen(
         }
         BronzePanelCard {
             Text("PRIVACY", color = HoneyGlow, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-            Text("The report is generated on-device from current runtime values. It is copied only when you tap the button; review it and remove anything you do not want to share.", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+            Text("The report is generated on-device from runtime values and basic device/app version details. It is copied only when you tap the button; review it and remove anything you do not want to share.", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
         }
     }
 }
