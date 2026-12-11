@@ -44,7 +44,7 @@ fun NotificationCentreScreen(
     val events = runtimeState.logs.asReversed()
     fun isAlert(label: String, message: String): Boolean {
         val text = "$label $message".lowercase()
-        return listOf("warn", "error", "fail", "recover", "thermal", "battery", "stuck", "disconnect").any(text::contains)
+        return listOf("warn", "error", "fail", "recover", "thermal", "battery", "stuck", "disconnect").any { text.contains(it) }
     }
     val alertCount = events.count { isAlert(it.category.label, it.message) }
     val filtered = events.filter { event ->
