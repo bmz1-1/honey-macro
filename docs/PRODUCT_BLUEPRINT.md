@@ -294,3 +294,14 @@ The order can change when a dependency or test result requires it. Core reliabil
 - **Planned:** not implemented yet.
 
 Do not use status labels as decoration. The status must reflect code and test evidence.
+
+## Implementation snapshot — full systems release branch
+
+The active full-systems release branch adds the following connected slices on top of the merged Toolkit / Studio / Setup / Timeline work:
+
+- **Profile backup restore:** pasted JSON is passed through the existing versioned backup codec and validated before applying settings. Invalid payloads are rejected.
+- **Field Intelligence:** live calibrated screen-quadrant activity is displayed only while vision frames are fresh. This is not represented as avatar world position, exact route tracking or a coverage map.
+- **Diagnostics environment details:** setup diagnostics now show and include in the opt-in copied report the device manufacturer/model, Android release/API level, app version and application ID. The privacy copy explains that these details are included.
+- **Feature readiness clarity:** the Toolkit catalogue shows counts for Working, Partially implemented, Experimental, Requires permission and Planned statuses, with a plain-language explanation of each category.
+
+These additions do not complete the broader roadmap items they touch. True world-coordinate field mapping, historical position replay, a full notification inbox, configurable dashboard layouts and a command palette remain future work. Each item must be connected to real state and tested before its status is promoted.
