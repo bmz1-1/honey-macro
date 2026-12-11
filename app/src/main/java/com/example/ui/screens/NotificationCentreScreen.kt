@@ -23,7 +23,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -55,7 +54,7 @@ fun NotificationCentreScreen(
     val context = LocalContext.current
     val readPreferences = remember(context) { context.getSharedPreferences("honey_macro_notification_state", Context.MODE_PRIVATE) }
     val readEventIds = remember(readPreferences) {
-        mutableStateSetOf<Long>().apply {
+        mutableStateListOf<Long>().apply {
             addAll(readPreferences.getStringSet("read_event_ids", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() })
         }
     }
