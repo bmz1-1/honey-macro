@@ -41,6 +41,7 @@ fun ToolkitScreen(
     onOpenSetup: () -> Unit,
     onOpenTimeline: () -> Unit,
     onOpenFieldMapper: () -> Unit,
+    onOpenNotifications: () -> Unit,
     onExportBackup: () -> Unit,
     onImportBackup: (String) -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
