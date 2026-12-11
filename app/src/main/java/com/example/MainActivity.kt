@@ -136,6 +136,7 @@ import com.example.ui.screens.ScriptingScreen
 import com.example.ui.screens.SetupDiagnosticsScreen
 import com.example.ui.screens.SessionTimelineScreen
 import com.example.ui.screens.FieldMapperScreen
+import com.example.ui.screens.NotificationCentreScreen
 import com.example.ui.screens.ToolkitScreen
 import com.example.ui.screens.WorldScreen
 import com.example.ui.theme.BronzeBright
@@ -175,6 +176,7 @@ const val ROUTE_STUDIO = "studio"
 const val ROUTE_SETUP = "setup"
 const val ROUTE_TIMELINE = "timeline"
 const val ROUTE_FIELD_MAPPER = "field_mapper"
+const val ROUTE_NOTIFICATIONS = "notifications"
 
 private data class NavTab(
     val route: String,
@@ -747,6 +749,9 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     activeField = runtimeState.activeField
                                 )
                             }
+                            composable(ROUTE_NOTIFICATIONS) {
+                                NotificationCentreScreen(runtimeState = runtimeState)
+                            }
                             composable(ROUTE_SETUP) {
                                 SetupDiagnosticsScreen(
                                     runtimeState = runtimeState,
@@ -787,6 +792,7 @@ fun HoneyMacroMainShell(currentUserId: String) {
                                     onOpenSetup = { navigateToTab(ROUTE_SETUP) },
                                     onOpenTimeline = { navigateToTab(ROUTE_TIMELINE) },
                                     onOpenFieldMapper = { navigateToTab(ROUTE_FIELD_MAPPER) },
+                                    onOpenNotifications = { navigateToTab(ROUTE_NOTIFICATIONS) },
                                     onExportBackup = {
                                         try {
                                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
