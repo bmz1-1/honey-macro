@@ -1,5 +1,6 @@
 package com.example.ui.screens
 
+import android.content.Context
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -24,6 +25,7 @@ import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.model.MacroRuntimeState
@@ -44,10 +46,20 @@ fun NotificationCentreScreen(
     var search by remember { mutableStateOf("") }
     var alertsOnly by remember { mutableStateOf(false) }
     var unreadOnly by remember { mutableStateOf(false) }
-    val readEventIds = remember { mutableStateSetOf<Long>() }
+    val context = LocalContext.current
+    val readPreferences = remember(context) { context.getSharedPreferences("honey_macro_notification_state", Context.MODE_PRIVATE) }
+    val readEventIds = remember(readPreferences) {
+        mutableStateSetOf<Long>().apply {
+            addAll(readPreferences.getStringSet("read_event_ids", emptySet()).orEmpty().mapNotNull { it.toLongOrNull() })
+        }
+    }
     val events = runtimeState.logs.asReversed()
     val alertCount = events.count { isPotentialRuntimeAlert(it.category.label, it.message) }
     val unreadCount = events.count { it.id !in readEventIds }
+    fun persistReadState() {
+        val retainedIds = events.filter { it.id in readEventIds }.map { it.id.toString() }.takeLast(500).toSet()
+        readPreferences.edit().putStringSet("read_event_ids", retainedIds).apply()
+    }
     val filtered = events.filter { event ->
         val matchesSearch = search.isBlank() ||
             event.category.label.contains(search, ignoreCase = true) ||
@@ -106,7 +118,7 @@ fun NotificationCentreScreen(
                 FilterChip(selected = !alertsOnly, onClick = { alertsOnly = false }, label = { Text("All events") })
                 FilterChip(selected = alertsOnly, onClick = { alertsOnly = true; unreadOnly = false }, label = { Text("Potential alerts") })
                 FilterChip(selected = unreadOnly, onClick = { unreadOnly = !unreadOnly; alertsOnly = false }, label = { Text("Unread ($unreadCount)") })
-                if (unreadCount > 0) TextButton(onClick = { readEventIds.addAll(events.map { it.id }) }) { Text("Mark all read") }
+                if (unreadCount > 0) TextButton(onClick = { readEventIds.addAll(events.map { it.id }); persistReadState() }) { Text("Mark all read") }
             }
         }
         if (filtered.isEmpty()) {
@@ -131,7 +143,7 @@ fun NotificationCentreScreen(
         }
         item {
             Text(
-                "Read/unread state is kept for this open screen only. It resets when the screen is recreated; persistent notification history, saved read state and custom alert rules are not implemented yet.",
+                "Read/unread acknowledgements are saved locally for up to 500 current event IDs. The event history itself still comes from the runtime log buffer and is not archived; custom alert rules are not implemented yet.",
                 color = CreamMuted,
                 style = MaterialTheme.typography.labelSmall
             )
