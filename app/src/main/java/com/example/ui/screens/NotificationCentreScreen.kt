@@ -16,9 +16,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -41,13 +43,17 @@ fun NotificationCentreScreen(
 ) {
     var search by remember { mutableStateOf("") }
     var alertsOnly by remember { mutableStateOf(false) }
+    var unreadOnly by remember { mutableStateOf(false) }
+    val readEventIds = remember { mutableStateSetOf<Long>() }
     val events = runtimeState.logs.asReversed()
     val alertCount = events.count { isPotentialRuntimeAlert(it.category.label, it.message) }
+    val unreadCount = events.count { it.id !in readEventIds }
     val filtered = events.filter { event ->
         val matchesSearch = search.isBlank() ||
             event.category.label.contains(search, ignoreCase = true) ||
             event.message.contains(search, ignoreCase = true)
-        matchesSearch && (!alertsOnly || isPotentialRuntimeAlert(event.category.label, event.message))
+        matchesSearch && (!alertsOnly || isPotentialRuntimeAlert(event.category.label, event.message)) &&
+            (!unreadOnly || event.id !in readEventIds)
     }
 
     LazyColumn(
@@ -73,6 +79,10 @@ fun NotificationCentreScreen(
                         Text("POTENTIAL ALERTS", color = CreamMuted, style = MaterialTheme.typography.labelSmall)
                         Text(alertCount.toString(), color = if (alertCount > 0) HoneyGold else EmeraldSafe, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     }
+                    Column(Modifier.weight(1f)) {
+                        Text("UNREAD", color = CreamMuted, style = MaterialTheme.typography.labelSmall)
+                        Text(unreadCount.toString(), color = if (unreadCount > 0) HoneyGold else EmeraldSafe, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    }
                 }
             }
         }
@@ -94,7 +104,9 @@ fun NotificationCentreScreen(
             )
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 FilterChip(selected = !alertsOnly, onClick = { alertsOnly = false }, label = { Text("All events") })
-                FilterChip(selected = alertsOnly, onClick = { alertsOnly = true }, label = { Text("Potential alerts") })
+                FilterChip(selected = alertsOnly, onClick = { alertsOnly = true; unreadOnly = false }, label = { Text("Potential alerts") })
+                FilterChip(selected = unreadOnly, onClick = { unreadOnly = !unreadOnly; alertsOnly = false }, label = { Text("Unread ($unreadCount)") })
+                if (unreadCount > 0) TextButton(onClick = { readEventIds.addAll(events.map { it.id }) }) { Text("Mark all read") }
             }
         }
         if (filtered.isEmpty()) {
@@ -119,7 +131,7 @@ fun NotificationCentreScreen(
         }
         item {
             Text(
-                "Limitations: this view filters the current in-memory runtime log buffer. Persistent notification history, read/unread state and custom alert rules are not implemented yet.",
+                "Read/unread state is kept for this open screen only. It resets when the screen is recreated; persistent notification history, saved read state and custom alert rules are not implemented yet.",
                 color = CreamMuted,
                 style = MaterialTheme.typography.labelSmall
             )
