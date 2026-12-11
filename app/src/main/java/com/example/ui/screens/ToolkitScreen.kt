@@ -82,6 +82,11 @@ fun ToolkitScreen(
         ToolkitFeature("Custom Dashboard & Command Palette", "Personal shortcuts and searchable navigation.", "Planned")
     )
     val filtered = features.filter { search.isBlank() || it.title.contains(search, true) || it.detail.contains(search, true) || it.status.contains(search, true) }
+    val workingCount = features.count { it.status == "Working" }
+    val partialCount = features.count { it.status == "Partially implemented" }
+    val experimentalCount = features.count { it.status == "Experimental" }
+    val permissionCount = features.count { it.status == "Requires permission" }
+    val plannedCount = features.count { it.status == "Planned" }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -160,6 +165,12 @@ fun ToolkitScreen(
                     focusedLabelColor = HoneyGlow, unfocusedLabelColor = CreamMuted, cursorColor = HoneyGold
                 )
             )
+            Spacer(Modifier.height(8.dp))
+            BronzePanelCard {
+                Text("STATUS KEY", color = HoneyGlow, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Text("$workingCount working  •  $partialCount partial  •  $experimentalCount experimental  •  $permissionCount permission-gated  •  $plannedCount planned", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+                Text("Working means connected to real app state. Partial and experimental features have documented limits. Permission-gated tools need Android access. Planned items are not implemented yet.", color = CreamMuted, style = MaterialTheme.typography.labelSmall)
+            }
         }
         items(filtered, key = { it.title }) { feature ->
             val tint = when (feature.status) { "Working" -> EmeraldSafe; "Partially implemented" -> HoneyGold; else -> CreamMuted }
