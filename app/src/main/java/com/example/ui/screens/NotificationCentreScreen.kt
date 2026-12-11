@@ -42,16 +42,12 @@ fun NotificationCentreScreen(
     var search by remember { mutableStateOf("") }
     var alertsOnly by remember { mutableStateOf(false) }
     val events = runtimeState.logs.asReversed()
-    fun isAlert(label: String, message: String): Boolean {
-        val text = "$label $message".lowercase()
-        return listOf("warn", "error", "fail", "recover", "thermal", "battery", "stuck", "disconnect").any { text.contains(it) }
-    }
-    val alertCount = events.count { isAlert(it.category.label, it.message) }
+    val alertCount = events.count { isPotentialRuntimeAlert(it.category.label, it.message) }
     val filtered = events.filter { event ->
         val matchesSearch = search.isBlank() ||
             event.category.label.contains(search, ignoreCase = true) ||
             event.message.contains(search, ignoreCase = true)
-        matchesSearch && (!alertsOnly || isAlert(event.category.label, event.message))
+        matchesSearch && (!alertsOnly || isPotentialRuntimeAlert(event.category.label, event.message))
     }
 
     LazyColumn(
@@ -110,7 +106,7 @@ fun NotificationCentreScreen(
             }
         }
         items(filtered) { event ->
-            val alert = isAlert(event.category.label, event.message)
+            val alert = isPotentialRuntimeAlert(event.category.label, event.message)
             BronzePanelCard {
                 Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                     Text(event.category.label, color = HoneyGlow, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
@@ -129,4 +125,10 @@ fun NotificationCentreScreen(
             )
         }
     }
+}
+
+internal fun isPotentialRuntimeAlert(categoryLabel: String, message: String): Boolean {
+    val text = "$categoryLabel $message".lowercase()
+    return listOf("warn", "error", "fail", "recover", "thermal", "battery", "stuck", "disconnect")
+        .any { text.contains(it) }
 }
