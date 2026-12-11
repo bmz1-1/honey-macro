@@ -1,0 +1,132 @@
+package com.example.ui.screens
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import com.example.model.MacroRuntimeState
+import com.example.ui.components.BronzePanelCard
+import com.example.ui.components.StatusPillBadge
+import com.example.ui.theme.CreamMuted
+import com.example.ui.theme.CreamPrimary
+import com.example.ui.theme.CreamSecondary
+import com.example.ui.theme.EmeraldSafe
+import com.example.ui.theme.HoneyGlow
+import com.example.ui.theme.HoneyGold
+
+@Composable
+fun NotificationCentreScreen(
+    runtimeState: MacroRuntimeState,
+    modifier: Modifier = Modifier
+) {
+    var search by remember { mutableStateOf("") }
+    var alertsOnly by remember { mutableStateOf(false) }
+    val events = runtimeState.logs.asReversed()
+    fun isAlert(label: String, message: String): Boolean {
+        val text = "$label $message".lowercase()
+        return listOf("warn", "error", "fail", "recover", "thermal", "battery", "stuck", "disconnect").any(text::contains)
+    }
+    val alertCount = events.count { isAlert(it.category.label, it.message) }
+    val filtered = events.filter { event ->
+        val matchesSearch = search.isBlank() ||
+            event.category.label.contains(search, ignoreCase = true) ||
+            event.message.contains(search, ignoreCase = true)
+        matchesSearch && (!alertsOnly || isAlert(event.category.label, event.message))
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, top = 14.dp, end = 16.dp, bottom = 120.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                Text("NOTIFICATION CENTRE", color = HoneyGlow, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Text("Runtime event inbox", color = CreamPrimary, style = MaterialTheme.typography.headlineSmall)
+                Text("Search and filter the events currently held in the runtime log buffer.", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        item {
+            BronzePanelCard(highlighted = alertCount > 0) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.weight(1f)) {
+                        Text("RECORDED EVENTS", color = CreamMuted, style = MaterialTheme.typography.labelSmall)
+                        Text(events.size.toString(), color = HoneyGlow, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text("POTENTIAL ALERTS", color = CreamMuted, style = MaterialTheme.typography.labelSmall)
+                        Text(alertCount.toString(), color = if (alertCount > 0) HoneyGold else EmeraldSafe, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+        item {
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("Search runtime events") },
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedTextColor = CreamPrimary,
+                    unfocusedTextColor = CreamPrimary,
+                    focusedBorderColor = HoneyGold,
+                    unfocusedBorderColor = CreamMuted,
+                    focusedLabelColor = HoneyGlow,
+                    unfocusedLabelColor = CreamMuted
+                )
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(selected = !alertsOnly, onClick = { alertsOnly = false }, label = { Text("All events") })
+                FilterChip(selected = alertsOnly, onClick = { alertsOnly = true }, label = { Text("Potential alerts") })
+            }
+        }
+        if (filtered.isEmpty()) {
+            item {
+                BronzePanelCard {
+                    Text(if (events.isEmpty()) "No runtime events yet" else "No matching events", color = CreamPrimary, style = MaterialTheme.typography.titleMedium)
+                    Text(if (events.isEmpty()) "Events will appear here as the runtime records activity." else "Try a different search or switch the event filter.", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+        items(filtered) { event ->
+            val alert = isAlert(event.category.label, event.message)
+            BronzePanelCard {
+                Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                    Text(event.category.label, color = HoneyGlow, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                    StatusPillBadge(if (alert) "REVIEW" else "INFO", if (alert) HoneyGold else EmeraldSafe)
+                }
+                Text(event.timestampLabel, color = CreamMuted, style = MaterialTheme.typography.labelSmall)
+                Spacer(Modifier.height(4.dp))
+                Text(event.message, color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        item {
+            Text(
+                "Limitations: this view filters the current in-memory runtime log buffer. Persistent notification history, read/unread state and custom alert rules are not implemented yet.",
+                color = CreamMuted,
+                style = MaterialTheme.typography.labelSmall
+            )
+        }
+    }
+}
