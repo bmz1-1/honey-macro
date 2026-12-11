@@ -75,7 +75,7 @@ fun ToolkitScreen(
         ToolkitFeature("Visual Field Mapper", "Live quadrant activity estimates from calibrated screen recognition; world-position mapping remains in development.", "Partially implemented", "field_mapper"),
         ToolkitFeature("Automation Studio", "Edit routines and validate DSL instructions with a live preview.", "Partially implemented", "studio"),
         ToolkitFeature("Session Timeline", "Chronological saved session history with honey, tokens and performance summaries.", "Working", "timeline"),
-        ToolkitFeature("Notification & Recovery Centre", "Live warnings and the recent runtime event feed.", "Partially implemented", "setup"),
+        ToolkitFeature("Notification Centre", "Search and filter the current runtime event buffer; persistent alerts remain planned.", "Partially implemented", "notifications"),
         ToolkitFeature("Profile Backups", "Copy a portable JSON backup of the active profile and settings.", "Working", "backup"),
         ToolkitFeature("Diagnostics Recorder", "Searchable, consent-based diagnostic reports.", "Planned"),
         ToolkitFeature("Update & Help Centre", "Release notes, tutorials and troubleshooting.", "Planned"),
@@ -186,6 +186,7 @@ fun ToolkitScreen(
                     "setup" -> onOpenSetup()
                     "timeline" -> onOpenTimeline()
                     "field_mapper" -> onOpenFieldMapper()
+                    "notifications" -> onOpenNotifications()
                     "backup" -> onExportBackup()
                 }
             } else Modifier) {
@@ -209,6 +210,7 @@ fun ToolkitScreen(
                 BronzeOutlinedButton(onClick = onOpenSetup, modifier = Modifier.fillMaxWidth()) { Text("Setup & Diagnostics") }
                 BronzeOutlinedButton(onClick = onOpenTimeline, modifier = Modifier.fillMaxWidth()) { Text("Session Timeline") }
                 BronzeOutlinedButton(onClick = onOpenFieldMapper, modifier = Modifier.fillMaxWidth()) { Text("Live Field Mapper") }
+                BronzeOutlinedButton(onClick = onOpenNotifications, modifier = Modifier.fillMaxWidth()) { Text("Notification Centre") }
                 BronzeOutlinedButton(onClick = onExportBackup, modifier = Modifier.fillMaxWidth()) { Text("Copy active profile backup") }
                 Text("RESTORE A BACKUP", color = HoneyGlow, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                 Text("Paste a Honey Macro JSON backup below. The app validates it before applying the saved settings.", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
