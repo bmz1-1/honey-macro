@@ -294,3 +294,25 @@ The order can change when a dependency or test result requires it. Core reliabil
 - **Planned:** not implemented yet.
 
 Do not use status labels as decoration. The status must reflect code and test evidence.
+
+## Implementation snapshot — full systems release branch
+
+The active full-systems release branch adds the following connected slices on top of the merged Toolkit / Studio / Setup / Timeline work:
+
+- **Profile backup restore:** pasted JSON is passed through the existing versioned backup codec and validated before applying settings. Invalid payloads are rejected.
+- **Field Intelligence:** live calibrated screen-quadrant activity is displayed only while vision frames are fresh. This is not represented as avatar world position, exact route tracking or a coverage map.
+- **Diagnostics environment details:** setup diagnostics now show and include in the opt-in copied report the device manufacturer/model, Android release/API level, app version and application ID. The privacy copy explains that these details are included.
+- **Feature readiness clarity:** the Toolkit catalogue shows counts for Working, Partially implemented, Experimental, Requires permission and Planned statuses, with a plain-language explanation of each category.
+- **Notification Centre:** a searchable event inbox filters the current runtime log buffer into all events, potential alerts or unread events. Read acknowledgements are saved locally for up to 500 current event IDs. The event history itself is not archived, and custom alert rules remain planned.
+
+These additions do not complete the broader roadmap items they touch. True world-coordinate field mapping, historical position replay, persistent notification history/read state, configurable dashboard layouts and a command palette remain future work. Each item must be connected to real state and tested before its status is promoted.
+
+
+## Follow-up implementation — Automation Studio dry-run preview
+
+The Automation Studio now includes a **non-executing dry-run preview** for valid parsed routines. It displays the parsed instruction order, source line, parser summary and estimated duration. It does not send taps, movement, keyboard input or any game actions. This is a preview of parser output, not a simulation of game outcomes or conditional branches. The feature remains partial until the DSL supports richer control-flow modelling and dedicated simulator tests.
+
+
+## Follow-up implementation — persistent notification inbox
+
+The Notification Centre now archives the latest 500 runtime events in local app preferences, merges newly observed runtime events into that bounded archive, and restores the archive after app restarts or runtime-log buffer resets. Each event can be marked read or unread individually, and the read state is retained only for archived event IDs. This remains device-local; it is not cloud-synchronised. Configurable alert rules, quiet hours and Android system-notification delivery remain planned.

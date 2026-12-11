@@ -40,8 +40,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +56,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.engine.PathStep
@@ -109,6 +112,25 @@ fun CalibrationScreen(
     var selectedTarget by remember { mutableStateOf(CalibrationTarget.JOYSTICK) }
     var showRegionTargets by remember { mutableStateOf(false) }
     var selectedRecordTarget by remember { mutableStateOf(MacroCatalog.fields.first()) }
+    val context = LocalContext.current
+    val calibrationPreferences = remember(context) {
+        context.getSharedPreferences("honey_macro_calibration", android.content.Context.MODE_PRIVATE)
+    }
+    var automaticUiCentering by remember {
+        mutableStateOf(calibrationPreferences.getBoolean("automatic_ui_centering", false))
+    }
+    // Re-run once per observed display size, never on every captured frame. Manual coordinate edits
+    // remain untouched until the screen dimensions actually change.
+    LaunchedEffect(automaticUiCentering, visionState.projectionActive, visionState.screenWidthPx, visionState.screenHeightPx) {
+        if (automaticUiCentering && visionState.projectionActive &&
+            visionState.screenWidthPx > 0 && visionState.screenHeightPx > 0) {
+            val key = "${visionState.screenWidthPx}x${visionState.screenHeightPx}"
+            if (calibrationPreferences.getString("last_auto_centered_size", "") != key) {
+                onAutoCalibrate()
+                calibrationPreferences.edit().putString("last_auto_centered_size", key).apply()
+            }
+        }
+    }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -313,6 +335,35 @@ fun CalibrationScreen(
                     color = BronzeBright
                 )
                 Spacer(Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("AUTOMATIC UI CENTERING", color = CreamPrimary, style = MaterialTheme.typography.titleSmall)
+                        Text(
+                            "Automatically select the best screen-layout preset when a new display size is detected. It won't move controls or tap the game.",
+                            color = CreamSecondary,
+                            style = MaterialTheme.typography.bodySmall
+                        )
+                    }
+                    Switch(
+                        checked = automaticUiCentering,
+                        onCheckedChange = { enabled ->
+                            automaticUiCentering = enabled
+                            calibrationPreferences.edit().putBoolean("automatic_ui_centering", enabled).apply()
+                            if (enabled && visionState.projectionActive &&
+                                visionState.screenWidthPx > 0 && visionState.screenHeightPx > 0) {
+                                onAutoCalibrate()
+                                calibrationPreferences.edit()
+                                    .putString("last_auto_centered_size", "${visionState.screenWidthPx}x${visionState.screenHeightPx}")
+                                    .apply()
+                            }
+                        },
+                        modifier = Modifier.testTag("automatic_ui_centering_switch")
+                    )
+                }
                 BronzeAccentButton(
                     onClick = onAutoCalibrate,
                     accentColor = HoneyGold,

@@ -40,11 +40,15 @@ fun ToolkitScreen(
     onOpenStudio: () -> Unit,
     onOpenSetup: () -> Unit,
     onOpenTimeline: () -> Unit,
+    onOpenFieldMapper: () -> Unit,
+    onOpenNotifications: () -> Unit,
     onExportBackup: () -> Unit,
+    onImportBackup: (String) -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     var search by remember { mutableStateOf("") }
+    var backupJson by remember { mutableStateOf("") }
     val checks = listOf(
         Triple("Accessibility service", runtimeState.accessibilityConnected, "Supported Android accessibility connection."),
         Triple("Screen vision", runtimeState.visionProjectionActive, "Screen observation is currently active."),
@@ -69,16 +73,21 @@ fun ToolkitScreen(
         ToolkitFeature("Session Analytics", "Recorded session history and performance metrics.", "Working", "analytics"),
         ToolkitFeature("Scripts & Routines", "Manage saved scripts and routine validation.", "Working", "scripts"),
         ToolkitFeature("Guided Setup & Diagnostics", "Permission checklist, live runtime diagnostics and privacy-conscious report export.", "Partially implemented", "setup"),
-        ToolkitFeature("Visual Field Mapper", "Calibrated field maps and coverage heatmaps.", "Planned"),
+        ToolkitFeature("Visual Field Mapper", "Live quadrant activity estimates from calibrated screen recognition; world-position mapping remains in development.", "Partially implemented", "field_mapper"),
         ToolkitFeature("Automation Studio", "Edit routines and validate DSL instructions with a live preview.", "Partially implemented", "studio"),
         ToolkitFeature("Session Timeline", "Chronological saved session history with honey, tokens and performance summaries.", "Working", "timeline"),
-        ToolkitFeature("Notification & Recovery Centre", "Live warnings and the recent runtime event feed.", "Partially implemented", "setup"),
+        ToolkitFeature("Notification Centre", "Search and filter the current runtime event buffer; persistent alerts remain planned.", "Partially implemented", "notifications"),
         ToolkitFeature("Profile Backups", "Copy a portable JSON backup of the active profile and settings.", "Working", "backup"),
         ToolkitFeature("Diagnostics Recorder", "Searchable, consent-based diagnostic reports.", "Planned"),
         ToolkitFeature("Update & Help Centre", "Release notes, tutorials and troubleshooting.", "Planned"),
         ToolkitFeature("Custom Dashboard & Command Palette", "Personal shortcuts and searchable navigation.", "Planned")
     )
     val filtered = features.filter { search.isBlank() || it.title.contains(search, true) || it.detail.contains(search, true) || it.status.contains(search, true) }
+    val workingCount = features.count { it.status == "Working" }
+    val partialCount = features.count { it.status == "Partially implemented" }
+    val experimentalCount = features.count { it.status == "Experimental" }
+    val permissionCount = features.count { it.status == "Requires permission" }
+    val plannedCount = features.count { it.status == "Planned" }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -157,6 +166,12 @@ fun ToolkitScreen(
                     focusedLabelColor = HoneyGlow, unfocusedLabelColor = CreamMuted, cursorColor = HoneyGold
                 )
             )
+            Spacer(Modifier.height(8.dp))
+            BronzePanelCard {
+                Text("STATUS KEY", color = HoneyGlow, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                Text("$workingCount working  •  $partialCount partial  •  $experimentalCount experimental  •  $permissionCount permission-gated  •  $plannedCount planned", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+                Text("Working means connected to real app state. Partial and experimental features have documented limits. Permission-gated tools need Android access. Planned items are not implemented yet.", color = CreamMuted, style = MaterialTheme.typography.labelSmall)
+            }
         }
         items(filtered, key = { it.title }) { feature ->
             val tint = when (feature.status) { "Working" -> EmeraldSafe; "Partially implemented" -> HoneyGold; else -> CreamMuted }
@@ -171,6 +186,8 @@ fun ToolkitScreen(
                     "studio" -> onOpenStudio()
                     "setup" -> onOpenSetup()
                     "timeline" -> onOpenTimeline()
+                    "field_mapper" -> onOpenFieldMapper()
+                    "notifications" -> onOpenNotifications()
                     "backup" -> onExportBackup()
                 }
             } else Modifier) {
@@ -193,7 +210,29 @@ fun ToolkitScreen(
                 BronzeOutlinedButton(onClick = onOpenStudio, modifier = Modifier.fillMaxWidth()) { Text("Automation Studio") }
                 BronzeOutlinedButton(onClick = onOpenSetup, modifier = Modifier.fillMaxWidth()) { Text("Setup & Diagnostics") }
                 BronzeOutlinedButton(onClick = onOpenTimeline, modifier = Modifier.fillMaxWidth()) { Text("Session Timeline") }
+                BronzeOutlinedButton(onClick = onOpenFieldMapper, modifier = Modifier.fillMaxWidth()) { Text("Live Field Mapper") }
+                BronzeOutlinedButton(onClick = onOpenNotifications, modifier = Modifier.fillMaxWidth()) { Text("Notification Centre") }
                 BronzeOutlinedButton(onClick = onExportBackup, modifier = Modifier.fillMaxWidth()) { Text("Copy active profile backup") }
+                Text("RESTORE A BACKUP", color = HoneyGlow, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
+                Text("Paste a Honey Macro JSON backup below. The app validates it before applying the saved settings.", color = CreamSecondary, style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(
+                    value = backupJson,
+                    onValueChange = { backupJson = it.take(100000) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
+                    label = { Text("Backup JSON") },
+                    minLines = 4,
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedTextColor = CreamPrimary, unfocusedTextColor = CreamPrimary,
+                        focusedBorderColor = HoneyGold, unfocusedBorderColor = CreamMuted,
+                        focusedLabelColor = HoneyGlow, unfocusedLabelColor = CreamMuted,
+                        cursorColor = HoneyGold
+                    )
+                )
+                BronzeOutlinedButton(
+                    onClick = { if (backupJson.isNotBlank()) onImportBackup(backupJson.trim()) },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Validate & restore backup") }
+                BronzeOutlinedButton(onClick = { backupJson = "" }, modifier = Modifier.fillMaxWidth()) { Text("Clear pasted backup") }
                 BronzeOutlinedButton(onClick = onOpenIntelligence, modifier = Modifier.fillMaxWidth()) { Text("Intelligence Lab") }
             }
         }

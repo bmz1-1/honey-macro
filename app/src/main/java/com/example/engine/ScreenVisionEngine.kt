@@ -93,6 +93,8 @@ object ScreenVisionEngine {
 
         val bagPercent = analyzeBackpackFillPercent(bitmap, cal.backpackBarRegion)
         val (tokenCount, nearestToken, tokenType, hottestQuad) = detectPriorityTokensAndHeatmap(bitmap, cal.playAreaRegion)
+        val heatTotal = quadrantHeat.sum().coerceAtLeast(1f)
+        val quadrantActivity = quadrantHeat.map { (it / heatTotal).coerceIn(0f, 1f) }
         val (driftX, driftY) = estimateOpticalPerimeterDrift(bitmap, cal.playAreaRegion)
         val (hsvRareDetected, hsvRareLabel) = detectSproutOrPuffshroomAura(bitmap, cal.playAreaRegion)
         val nightNow = detectNightSky(bitmap)
@@ -126,6 +128,7 @@ object ScreenVisionEngine {
                 nightDetected = nightNow,
                 sprinklerAnchorNormalized = sprinklerPos,
                 hottestPlayQuadrant = hottestQuad,
+                quadrantActivity = quadrantActivity,
                 screenFrozenSeconds = frozenSec,
                 screenFrozenDetected = frozenSec >= 45,
                 lastFrameProcessedMs = processingMs
